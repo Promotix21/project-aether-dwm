@@ -1,0 +1,84 @@
+import { AetherMemoryCategory, OrchestratorMcpFailure } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+import { McpSchema, Tool, Toolkit } from "effect/ai";
+
+import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as McpInvocationContext from "../../McpInvocationContext.ts";
+
+const dependencies = [
+  McpInvocationContext.McpInvocationContext,
+  ThreadManagementService.ThreadManagementService,
+];
+
+const BrainSearchTool = Tool.make("aether_brain_search", {
+  description:
+    "Search this project's Aether Project Brain: requirements, decisions, corrections, known issues and past-session recaps, each with its source. Results ranked by relevance, pins and verification; superseded and rejected records are excluded. Verify against the workspace before relying on them.",
+  parameters: Schema.Struct({
+    query: Schema.String,
+    limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 30 }))),
+  }),
+  success: Schema.Struct({
+    memories: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        category: Schema.String,
+        title: Schema.String,
+        content: Schema.String,
+        verification: Schema.String,
+        sources: Schema.Array(Schema.String),
+      }),
+    ),
+  }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Title, "Search the Project Brain")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+const BrainRecordTool = Tool.make("aether_brain_record", {
+  description:
+    "Record a durable project fact you established, such as a decision the user made, a rejected approach, a known issue or pending work, so later sessions on any provider know it. Cite files you checked. Saved as unverified until the user verifies it; never record secrets.",
+  parameters: Schema.Struct({
+    category: AetherMemoryCategory,
+    title: Schema.String,
+    content: Schema.String,
+    files: Schema.optional(Schema.Array(Schema.String)),
+  }),
+  success: Schema.Struct({ id: Schema.String, verification: Schema.String }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Title, "Record a Project Brain memory")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+const SkillReadTool = Tool.make("aether_skill_read", {
+  description:
+    "Read the full instructions of a trusted Aether skill by name, for example one listed under Active Aether skills in your context.",
+  parameters: Schema.Struct({ name: Schema.String }),
+  success: Schema.Struct({
+    name: Schema.String,
+    description: Schema.String,
+    instructions: Schema.String,
+  }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Title, "Read an Aether skill")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+export const AetherToolkit = Toolkit.make(BrainSearchTool, BrainRecordTool, SkillReadTool);
