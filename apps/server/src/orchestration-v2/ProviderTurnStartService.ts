@@ -2263,6 +2263,8 @@ export const layer: Layer.Layer<
         retryHandoff.attachments.length > 0 ||
         sideChatHandoff !== undefined ||
         restartNote !== "" ||
+        // Aether context only exists for fresh native sessions or pending handoffs, never a bare resume.
+        aetherContext !== "" ||
         noteContinuation;
       // Pending context turns the resume into a prompted turn, which needs no native resume.
       if (
