@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Reads the generated doc to check it is in sync.
 import * as NodeFS from "node:fs";
 
 import { describe, expect, it } from "vite-plus/test";

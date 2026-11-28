@@ -75,6 +75,20 @@ export const ServerProviderAuth = Schema.Struct({
 });
 export type ServerProviderAuth = typeof ServerProviderAuth.Type;
 
+/**
+ * Who pays for a model's use. `free` and `local` are verified as no-cost; `subscription`
+ * is covered by a signed-in plan; `usage` bills per use. Absent or `unknown` is never
+ * treated as free by automatic provider fallback.
+ */
+export const ServerProviderModelBilling = Schema.Literals([
+  "free",
+  "subscription",
+  "usage",
+  "local",
+  "unknown",
+]);
+export type ServerProviderModelBilling = typeof ServerProviderModelBilling.Type;
+
 export const ServerProviderModel = Schema.Struct({
   slug: TrimmedNonEmptyString,
   name: TrimmedNonEmptyString,
@@ -89,6 +103,7 @@ export const ServerProviderModel = Schema.Struct({
   // application text generation. Absent means supported.
   supportsTextGeneration: Schema.optional(Schema.Boolean),
   capabilities: Schema.NullOr(ModelCapabilities),
+  billing: Schema.optional(ServerProviderModelBilling),
 });
 export type ServerProviderModel = typeof ServerProviderModel.Type;
 

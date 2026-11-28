@@ -1407,6 +1407,30 @@ export const CloudSpeechCredentials = Schema.Struct({
   openrouter: CloudSpeechCredential,
 });
 
+/** What happens when a thread's provider hits a usage limit or becomes unavailable. */
+export const ProviderFallbackMode = Schema.Literals(["wait", "ask", "auto"]);
+export type ProviderFallbackMode = typeof ProviderFallbackMode.Type;
+
+export const ProviderFallbackTarget = Schema.Struct({
+  instanceId: TrimmedNonEmptyString,
+  model: TrimmedNonEmptyString,
+});
+export type ProviderFallbackTarget = typeof ProviderFallbackTarget.Type;
+
+export const ProviderFallbackSettings = Schema.Struct({
+  mode: ProviderFallbackMode.pipe(Schema.withDecodingDefault(Effect.succeed("ask" as const))),
+  /** Ordered fallback targets; the failed provider is skipped. */
+  chain: Schema.Array(ProviderFallbackTarget).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  /** When on, automatic fallback only picks models verified as free or local. */
+  freeModelsOnly: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+});
+export type ProviderFallbackSettings = typeof ProviderFallbackSettings.Type;
+const DEFAULT_PROVIDER_FALLBACK: ProviderFallbackSettings = {
+  mode: "ask",
+  chain: [],
+  freeModelsOnly: false,
+};
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1509,6 +1533,9 @@ export const ServerSettings = Schema.Struct({
   idleCompaction: Schema.optionalKey(IdleCompactionMode),
   snoozeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   autoResumeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  providerFallback: ProviderFallbackSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_PROVIDER_FALLBACK)),
+  ),
   snoozePresets: SnoozePresetSettings.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SNOOZE_PRESETS)),
   ),
@@ -1969,6 +1996,7 @@ export const ServerSettingsPatch = Schema.Struct({
   sidebarAutoSettleOnMerge: Schema.optionalKey(Schema.Boolean),
   autoResumeLimitedThreads: Schema.optionalKey(Schema.Boolean),
   snoozeLimitedThreads: Schema.optionalKey(Schema.Boolean),
+  providerFallback: Schema.optionalKey(ProviderFallbackSettings),
   snoozePresets: Schema.optionalKey(SnoozePresetSettings),
   hiddenThreadTags: Schema.optionalKey(Schema.Array(Schema.String)),
   hideTaggedThreads: Schema.optionalKey(Schema.Boolean),

@@ -5,6 +5,7 @@ import {
   type ProviderOptionDescriptor,
   type ServerProvider,
   type ServerProviderModel,
+  type ServerProviderModelBilling,
   type ServerProviderSkill,
   type ServerProviderSlashCommand,
   settingsSecretLiteral,
@@ -319,6 +320,26 @@ interface OpenCodeRelease {
 export const openCodePrice = (cost: { readonly input: number; readonly output: number }) =>
   `${cost.input}/${cost.output}`;
 
+const OPENCODE_FREE_GATEWAYS = new Set(["opencode", "opencode-go"]);
+const LOCAL_BACKENDS = new Set(["ollama", "lmstudio", "llama.cpp", "llamacpp", "local"]);
+
+/**
+ * Only OpenCode's own gateways mark free models by id; OpenCode reports zero cost for
+ * unknown rates and paid subscriptions alike, so a zero price alone never means free.
+ * A listed per-token price means usage billing; anything else stays unknown.
+ */
+export function openCodeModelBilling(input: {
+  readonly providerID: string;
+  readonly id: string;
+  readonly price?: string | undefined;
+}): ServerProviderModelBilling {
+  if (OPENCODE_FREE_GATEWAYS.has(input.providerID) && input.id.endsWith("-free")) return "free";
+  if (LOCAL_BACKENDS.has(input.providerID)) return "local";
+  const [inputPrice, outputPrice] = (input.price ?? "").split("/").map(Number);
+  if ((inputPrice ?? 0) > 0 || (outputPrice ?? 0) > 0) return "usage";
+  return "unknown";
+}
+
 /**
  * `claude-opus-5` and `claude-opus-5-5` are one release line; `gemini-4-carbon` is another.
  * A parameter count such as `8b` or `70b` names a size, so it stays in the line.
@@ -399,6 +420,11 @@ function flattenOpenCodeModels(
           name,
           ...(subProvider ? { subProvider } : {}),
           isCustom: false,
+          billing: openCodeModelBilling({
+            providerID: provider.id,
+            id: model.id,
+            price: model.cost ? openCodePrice(model.cost) : undefined,
+          }),
           capabilities: openCodeCapabilitiesForModel({
             providerID: provider.id,
             model,
@@ -928,6 +954,7 @@ export function openCode2ProviderModels(
             name: model.name,
             ...(subProvider ? { subProvider } : {}),
             isCustom: false,
+            billing: openCodeModelBilling(model),
             capabilities: openCode2ModelCapabilities(model),
           },
           release: model,

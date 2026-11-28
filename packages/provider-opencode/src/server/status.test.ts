@@ -26,6 +26,7 @@ import type { ProviderCompatibilityLookup } from "@t3tools/provider-core/server/
 import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
 import * as OpenCodeServerOwner from "./OpenCodeServerOwner.ts";
 import {
+  openCodeModelBilling,
   checkOpenCodeProviderStatus,
   loadOpenCode2Workspace,
   makeOpenCode2CatalogWatch,
@@ -1461,3 +1462,27 @@ it.effect("reads later changes after a catalog read that never answered", () =>
     NodeAssert.deepEqual(seen.at(-1), live);
   }),
 );
+
+it("openCodeModelBilling marks only OpenCode gateway -free models as free", () => {
+  NodeAssert.equal(openCodeModelBilling({ providerID: "opencode", id: "beam-free" }), "free");
+  NodeAssert.equal(
+    openCodeModelBilling({ providerID: "opencode-go", id: "x-free", price: "0/0" }),
+    "free",
+  );
+  NodeAssert.equal(
+    openCodeModelBilling({ providerID: "openrouter", id: "x-free", price: "0/0" }),
+    "unknown",
+  );
+  NodeAssert.equal(
+    openCodeModelBilling({ providerID: "opencode", id: "big-pickle", price: "0/0" }),
+    "unknown",
+  );
+});
+
+it("openCodeModelBilling marks priced backends as usage-billed and local backends as local", () => {
+  NodeAssert.equal(
+    openCodeModelBilling({ providerID: "google-vertex", id: "claude-fable-5", price: "3/15" }),
+    "usage",
+  );
+  NodeAssert.equal(openCodeModelBilling({ providerID: "ollama", id: "qwen3" }), "local");
+});
