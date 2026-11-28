@@ -403,6 +403,59 @@ describe("historical sessions", () => {
 });
 
 describe("Security Center and graph", () => {
+  it("titles sessions by what the user wrote, not by Aether's injected context", () => {
+    const root = fixtureRepo();
+    const home = tempDir("home");
+    const db = openAetherDb(NodePath.join(tempDir("state"), "aether.sqlite"));
+    const claudeDir = NodePath.join(
+      home,
+      ".claude/projects",
+      NodeFS.realpathSync(root).replace(/[^a-zA-Z0-9]/g, "-"),
+    );
+    write(
+      claudeDir,
+      "c.jsonl",
+      JSON.stringify({
+        type: "user",
+        cwd: root,
+        sessionId: "claude-ctx",
+        timestamp: "2026-11-28T10:00:00Z",
+        message: {
+          content:
+            "Project Brain (Aether, provider-independent; verify against the workspace before relying on it):\n- [decision] Use integer cents\n\nActive Aether skills:\n- payment-security\n\nUser message:\nAdd a taxCents helper",
+        },
+      }),
+    );
+    const userLine = (text: string) =>
+      JSON.stringify({
+        timestamp: "2026-11-28T11:00:01Z",
+        type: "response_item",
+        payload: { type: "message", role: "user", content: [{ type: "input_text", text }] },
+      });
+    write(
+      NodePath.join(home, ".codex/sessions/2026/11/28"),
+      "rollout-h.jsonl",
+      [
+        JSON.stringify({
+          timestamp: "2026-11-28T11:00:00Z",
+          type: "session_meta",
+          payload: { id: "codex-handoff", cwd: root },
+        }),
+        userLine(
+          "Before modifying files or running project scripts, inspect the current workspace. Reconcile the transferred history.",
+        ),
+        userLine("[Historical user; user_message; thread=t1] Add a formatCents helper"),
+        userLine("Continue with formatRefund"),
+      ].join("\n"),
+    );
+    indexHistory(db, P1, root, historyLocationsFor([{ home }]));
+    expect(
+      searchHistory(db, { projectId: P1 })
+        .map((h) => h.title)
+        .toSorted(),
+    ).toEqual(["Add a taxCents helper", "Continue with formatRefund"]);
+  });
+
   it("finds sessions under account homes configured on provider instances", () => {
     const root = fixtureRepo();
     const profile = tempDir("profile-home");

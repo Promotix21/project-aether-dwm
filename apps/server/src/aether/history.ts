@@ -143,7 +143,25 @@ const collectFiles = (raw: string, root: string, into: Set<string>) => {
 const isUserNoise = (text: string) =>
   /^\s*<(command-|local-command|system-reminder|environment_context|user_instructions|permissions)/.test(
     text,
-  ) || /^\s*# (AGENTS|CLAUDE|GEMINI)\.md instructions for /.test(text);
+  ) ||
+  /^\s*# (AGENTS|CLAUDE|GEMINI)\.md instructions for /.test(text) ||
+  // Written by Aether during a provider handoff, not by the user.
+  /^\s*(Before modifying files or running project scripts, inspect the current workspace|\[Historical (user|assistant|tool)[;\]])/.test(
+    text,
+  );
+
+// Aether prepends Brain context, skills or handoff guidance to a prompt; keep only what the user wrote.
+const withoutAetherContext = (text: string) => {
+  if (
+    !/^\s*(Project Brain \(Aether|Active Aether skills:|Before modifying files or running project scripts)/.test(
+      text,
+    )
+  )
+    return text;
+  const marker = text.lastIndexOf("\nUser message:\n");
+  // Without the marker this is a standalone injected message, which isUserNoise drops.
+  return marker < 0 ? text : text.slice(marker + "\nUser message:\n".length).trim();
+};
 
 const stampOf = (path: string) => {
   const stat = NodeFS.statSync(path);
@@ -192,7 +210,7 @@ const parseClaudeSession = (path: string, root: string, stamp: string): ParsedSe
     if (entry.isMeta === true || entry.isSidechain === true) continue;
     collectFiles(line, root, files);
     const message = entry.message as Record<string, unknown> | undefined;
-    const text = textOf(message?.content).trim();
+    const text = withoutAetherContext(textOf(message?.content).trim());
     if (text === "" || (entry.type === "user" && isUserNoise(text))) continue;
     count++;
     if (messages.length < MAX_MESSAGES)
@@ -267,7 +285,7 @@ const parseCodexSession = (path: string, root: string, stamp: string): ParsedSes
     }
     if (payload.type !== "message" || (payload.role !== "user" && payload.role !== "assistant"))
       continue;
-    const text = textOf(payload.content).trim();
+    const text = withoutAetherContext(textOf(payload.content).trim());
     if (text === "" || (payload.role === "user" && isUserNoise(text))) continue;
     count++;
     if (messages.length < MAX_MESSAGES)
