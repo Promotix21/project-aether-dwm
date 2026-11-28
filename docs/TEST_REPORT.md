@@ -2,6 +2,17 @@
 
 Upstream revision `38aaacd480fe4dba82d71fa7fe565cce15a7858f`, Pop!_OS 24.04 x86-64, Node `24.14.0` (host) / `26.13.1` (managed sandbox), pnpm `12.14.0`, Vite+ `1.8.0`.
 
+## Milestone 03 — provider fallback (2026-11-28)
+
+| Check                                          | Kind                                           | Result                                                                                                                 |
+| ---------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `ProviderFallbackPolicy.test.ts` (8)           | Unit                                           | Passed: auto-pick, unready-provider skip, loop prevention, Free Models Only, ask/wait never auto-choose, retired model |
+| `ProviderFallbackWorker.test.ts` (5)           | **Simulation** of structured provider failures | Passed: episode detection, back-to-back attempt tracking, ignored failure classes, idempotent command ids              |
+| OpenCode package (316, 2 new)                  | Unit                                           | Passed: only gateway `-free` models are free; Vertex-style priced backends are usage                                   |
+| Security registry (4)                          | Unit                                           | Passed: 27 controls, required fields, skill links, generated doc in sync                                               |
+| Server boot from source with the new worker    | Real integration (smoke)                       | HTTP 200, 0 error/defect trace lines; an auto-mode `providerFallback` block decoded with 0 settings errors             |
+| Fallback after a provider-enforced usage limit | **Not executed**                               | Requires a real usage-limit event; quotas are not exhausted on purpose                                                 |
+
 ## Milestone 02 — live provider continuity (2026-11-28)
 
 One disposable git fixture and **one logical Aether thread**. It ran on the source server (`node apps/server/src/bin.ts serve --base-dir <scratch>`), driven by `t3 thread start/send/switch`. The receiving agents got only short "continue" messages, never a restatement of the task.
