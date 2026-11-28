@@ -49,6 +49,30 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
       }),
     );
 
+    it.effect("keeps HOME-profile accounts apart", () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const first = path.resolve("/tmp/claude-account-one");
+        const second = path.resolve("/tmp/claude-account-two");
+
+        expect(yield* resolveClaudeHomePath({ homePath: "" }, { HOME: first })).toBe(
+          path.join(first, ".claude"),
+        );
+        const firstKey = yield* makeClaudeContinuationGroupKey({ homePath: "" }, { HOME: first });
+        const secondKey = yield* makeClaudeContinuationGroupKey({ homePath: "" }, { HOME: second });
+        expect(firstKey).not.toBe(secondKey);
+        expect(
+          yield* makeClaudeCapabilitiesCacheKey({ binaryPath: "claude", homePath: "" }, undefined, {
+            HOME: first,
+          }),
+        ).not.toBe(
+          yield* makeClaudeCapabilitiesCacheKey({ binaryPath: "claude", homePath: "" }, undefined, {
+            HOME: second,
+          }),
+        );
+      }),
+    );
+
     it.effect("gives a symlinked Claude home the continuation key of its target", () =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;

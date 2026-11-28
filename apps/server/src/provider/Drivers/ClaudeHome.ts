@@ -8,6 +8,7 @@ import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
+import { claudeAccountHome } from "../claudeResetCredits.ts";
 import { readClaudeSettingsEnv } from "./ClaudeSkills.ts";
 
 const quotePath = Schema.encodeSync(Schema.fromJsonString(Schema.String));
@@ -27,7 +28,7 @@ export const resolveClaudeHomePath = Effect.fn("resolveClaudeHomePath")(function
   if (inherited.length > 0) {
     return path.resolve(inherited);
   }
-  return path.resolve(path.join(home, ".claude"));
+  return path.resolve(path.join(claudeAccountHome(environment, home), ".claude"));
 });
 
 export const makeClaudeEnvironment = Effect.fn("makeClaudeEnvironment")(function* (

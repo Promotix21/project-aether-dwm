@@ -12,6 +12,8 @@ import {
 } from "@t3tools/provider-core/server/usage";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
+import { claudeAccountHome } from "../claudeResetCredits.ts";
+
 // Claude Code uses this model for local placeholders that never reached the API.
 export const CLAUDE_SYNTHETIC_MODEL = "<synthetic>";
 
@@ -143,7 +145,8 @@ export const claudeUsageReader: ProviderUsageReader<ClaudeSettings, Path.Path> =
     const configured = config.homePath.trim();
     const home = configured
       ? expandHomePath(configured, homeDirectory)
-      : environment.CLAUDE_CONFIG_DIR?.trim() || path.join(homeDirectory, ".claude");
+      : environment.CLAUDE_CONFIG_DIR?.trim() ||
+        path.join(claudeAccountHome(environment, homeDirectory), ".claude");
     return [{ dir: path.resolve(home, "projects") }];
   }),
 };

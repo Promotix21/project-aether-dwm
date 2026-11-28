@@ -240,13 +240,18 @@ export const readClaudeOrganizationId = (accountConfigPath: string) =>
     Effect.map((account) => account?.organizationUuid?.trim() || undefined),
   );
 
+/** The home the spawned CLI resolves `~/.claude` against: an instance `HOME` account profile, else the host's. */
+export const claudeAccountHome = (environment: NodeJS.ProcessEnv | undefined, hostHome: string) =>
+  environment?.HOME?.trim() || hostHome;
+
 export const claudeAccountConfigPath = Effect.fn("claudeAccountConfigPath")(function* (
   configDir: string | undefined,
+  environment?: NodeJS.ProcessEnv,
 ) {
   const path = yield* Path.Path;
   return configDir
     ? path.join(configDir, ".claude.json")
-    : path.join(yield* HostProcess.HomeDirectory, ".claude.json");
+    : path.join(claudeAccountHome(environment, yield* HostProcess.HomeDirectory), ".claude.json");
 });
 
 const CLAIM_OUTCOMES = {
