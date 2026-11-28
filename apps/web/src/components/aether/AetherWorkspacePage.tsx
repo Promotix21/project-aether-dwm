@@ -1,3 +1,4 @@
+import { isElectron } from "../../env";
 import type { AetherOverview, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
@@ -149,7 +150,12 @@ export function AetherWorkspacePage(props: {
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
       <div className="flex h-full min-h-0 w-full flex-col">
-        <header className="flex items-center gap-3 border-b border-border px-5 py-3">
+        <header
+          className={cn(
+            "flex items-center gap-3 border-b border-border px-5 py-3",
+            isElectron && "drag-region wco:pr-(--workspace-native-controls-inset)",
+          )}
+        >
           <div className="min-w-0 flex-1">
             <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
               <T>Aether workspace</T>
