@@ -217,6 +217,20 @@ const parseClaudeSession = (path: string, root: string, stamp: string): ParsedSe
   };
 };
 
+// Reads only the start of a file: a long Codex history is gigabytes, and most sessions belong to other projects.
+const readHead = (path: string, bytes: number) => {
+  let fd: number | null = null;
+  try {
+    fd = NodeFS.openSync(path, "r");
+    const buffer = Buffer.alloc(bytes);
+    return buffer.toString("utf8", 0, NodeFS.readSync(fd, buffer, 0, bytes, 0));
+  } catch {
+    return "";
+  } finally {
+    if (fd !== null) NodeFS.closeSync(fd);
+  }
+};
+
 const parseCodexSession = (path: string, root: string, stamp: string): ParsedSession | null => {
   const lines = readLines(path);
   if (!lines) return null;
@@ -561,7 +575,7 @@ export const indexHistory = (
             continue;
           }
           // The session_meta line comes first; skip files from other projects without parsing them.
-          const head = NodeFS.readFileSync(path, { encoding: "utf8", flag: "r" }).slice(0, 32_768);
+          const head = readHead(path, 32_768);
           const cwd = /"cwd"\s*:\s*"([^"]+)"/.exec(head)?.[1];
           if (cwd && !belongsTo(cwd, root)) continue;
           const parsed = parseCodexSession(path, root, stamp);
