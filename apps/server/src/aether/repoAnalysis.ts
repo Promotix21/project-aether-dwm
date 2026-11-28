@@ -275,6 +275,21 @@ const docCategory = (rel: string): AetherMemoryCategory | null => {
   return null;
 };
 
+const DOC_PRIORITY: ReadonlyArray<AetherMemoryCategory | null> = [
+  "requirement",
+  "decision",
+  "security-requirement",
+  "task-pending",
+  "architecture",
+  "deployment",
+  "test-evidence",
+];
+/** Specs and decisions claim the section budget before general architecture notes. */
+const docPriority = (rel: string) => {
+  const index = DOC_PRIORITY.indexOf(docCategory(rel));
+  return (index < 0 ? DOC_PRIORITY.length : index) * 10 + rel.split("/").length;
+};
+
 const markdownSections = (text: string) => {
   const lines = text.split("\n");
   const sections: Array<{ heading: string; line: number; body: string }> = [];
@@ -358,7 +373,14 @@ export const analyzeRepository = (root: string, name: string): RepoAnalysis => {
   );
   const docs = files
     .filter((file) => /\.(md|mdx)$/i.test(file) && !instructionFiles.includes(file))
+    // Skill packages are instructions for agents, not facts about the project.
+    .filter(
+      (file) =>
+        NodePath.basename(file) !== "SKILL.md" &&
+        !/(^|\/)(skills|\.claude|\.agents|\.aether)\//.test(file),
+    )
     .filter((file) => file.split("/").length <= 3 || docCategory(file) !== null)
+    .sort((a, b) => docPriority(a) - docPriority(b) || a.localeCompare(b))
     .slice(0, 400);
 
   const allDeps = new Set<string>();

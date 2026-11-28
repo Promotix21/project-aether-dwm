@@ -18,6 +18,7 @@ import { useState } from "react";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { OpenAI } from "../Icons";
 import { ChatGptUsageButton } from "../settings/ChatGptUsageButton";
+import { AetherRecoveryActions } from "./AetherRecoveryActions";
 import { Button, InlineButton } from "../ui/button";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { toastManager } from "../ui/toast";
@@ -119,7 +120,12 @@ export function usageLimitRecoveryBannerItem(
       icon: <GaugeIcon />,
       title: resolve(msg("Usage limit reached")),
       description: resetDescription,
-      actions: recoveryActions,
+      actions: (
+        <>
+          {recoveryActions}
+          <AetherRecoveryActions />
+        </>
+      ),
     };
   }
   // OpenAI's partner guidelines specify this ChatGPT notice and its actions.
@@ -137,6 +143,7 @@ export function usageLimitRecoveryBannerItem(
     actions: (
       <>
         {recoveryActions}
+        <AetherRecoveryActions />
         {workspaceLimit ? (
           <Button size="xs" variant="ghost" onClick={copyAdminRequest}>
             <T>Copy request for admin</T>

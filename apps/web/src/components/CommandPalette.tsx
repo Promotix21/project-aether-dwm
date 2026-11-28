@@ -64,6 +64,7 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
   BugIcon,
+  BrainIcon,
   ChartNoAxesColumnIcon,
   CheckIcon,
   ChevronRightIcon,
@@ -1809,6 +1810,28 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  actionItems.push({
+    kind: "action",
+    value: "action:aether",
+    searchTerms: [
+      "aether",
+      "brain",
+      "memory",
+      "history",
+      "sessions",
+      "skills",
+      "security",
+      "findings",
+      "graph",
+      "fallback",
+    ],
+    title: gt("Open Aether workspace"),
+    icon: <BrainIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/aether" });
+    },
+  });
 
   actionItems.push({
     kind: "action",

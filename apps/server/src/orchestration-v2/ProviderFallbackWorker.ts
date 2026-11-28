@@ -7,7 +7,9 @@ import {
   type ProviderFallbackTarget,
   type RunId,
 } from "@t3tools/contracts";
+import * as AetherService from "../aether/AetherService.ts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
@@ -110,12 +112,29 @@ export const layer = Layer.effectDiscard(
     const threads = yield* ThreadManagement.ThreadManagementService;
     const registry = yield* ProviderRegistry.ProviderRegistry;
     const settings = yield* ServerSettings.ServerSettingsService;
+    const aether = yield* Effect.serviceOption(AetherService.AetherService);
     const handle = Effect.fn("ProviderFallbackWorker.handle")(function* (
       threadId: OrchestrationV2ThreadProjection["thread"]["id"],
     ) {
-      const preferences = (yield* settings.getSettings).providerFallback;
-      if (preferences.mode !== "auto") return;
+      const global = (yield* settings.getSettings).providerFallback;
       const projection = yield* threads.getThreadProjection(threadId);
+      // A project can override the global recovery mode, chain and Free Models Only setting.
+      const override = Option.isSome(aether)
+        ? yield* aether.value.getFallback(projection.thread.projectId).pipe(
+            Effect.map((entry) => entry.override),
+            Effect.orElseSucceed(() => null),
+          )
+        : null;
+      const preferences = override
+        ? {
+            mode: override.mode,
+            freeModelsOnly: override.freeModelsOnly,
+            chain: override.chain.flatMap((target) =>
+              target.model ? [{ instanceId: target.instanceId, model: target.model }] : [],
+            ),
+          }
+        : global;
+      if (preferences.mode !== "auto") return;
       const episode = fallbackEpisode(projection);
       if (episode === null) return;
       const providers = yield* registry.getProviders;
