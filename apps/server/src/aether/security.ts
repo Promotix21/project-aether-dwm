@@ -457,12 +457,19 @@ const composerAudit: ScannerAdapter = {
   },
 };
 
+// Sources OSV-Scanner extracts; without one it exits with "No package sources found".
+const OSV_LOCKFILES =
+  /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock|composer\.lock|requirements[\w.-]*\.txt|poetry\.lock|Pipfile\.lock|pdm\.lock|uv\.lock|go\.mod|Cargo\.lock|Gemfile\.lock|gems\.locked|pom\.xml|gradle\.lockfile|buildscript-gradle\.lockfile|packages\.lock\.json|pubspec\.lock|mix\.lock|renv\.lock|conan\.lock)$/;
+
 const osvScanner: ScannerAdapter = {
   id: "osv-scanner",
   name: "OSV-Scanner",
   controls: ["SC-21"],
   binary: "osv-scanner",
-  applicable: () => null,
+  applicable: ({ files }) =>
+    [...files].some((file) => OSV_LOCKFILES.test(file))
+      ? null
+      : "No lockfile or dependency manifest OSV-Scanner can read.",
   run: async ({ root }, binary) => {
     const result = await exec(binary, ["scan", "source", "--format", "json", "-r", "."], root);
     if (result.timedOut)

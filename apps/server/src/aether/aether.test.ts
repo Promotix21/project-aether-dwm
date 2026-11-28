@@ -461,6 +461,10 @@ describe("Security Center and graph", () => {
     expect(findings.some((f) => f.file === ".env" && f.controlId === "SC-23")).toBe(true);
     expect(listFindings(db, P2)).toHaveLength(0);
 
+    // OSV-Scanner exits with an error when nothing is extractable; that is "not applicable", not a failure.
+    const [osv] = await runScans(db, P2, root, null, ["osv-scanner"]);
+    expect(["not-applicable", "unavailable"]).toContain(osv!.status);
+
     await runScans(db, P1, root, null, ["aether-secrets"]);
     expect(listFindings(db, P1).filter((f) => f.source === "aether-secrets")).toHaveLength(1);
 
