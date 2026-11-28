@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>local.aether.workspace</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Aether</name>
+  <summary>Local-first workspace for coding agents</summary>
+  <developer id="local.aether">
+    <name>Aether Workspace</name>
+  </developer>
+  <description>
+    <p>
+      Aether brings coding agents, project sessions, code review, and terminals
+      into a local development workspace.
+    </p>
+  </description>
+  <launchable type="desktop-id">aether-workspace.desktop</launchable>
+  <icon type="stock">aether-workspace</icon>
+  <provides>
+    <binary>aether-workspace</binary>
+  </provides>
+  <categories>
+    <category>Development</category>
+  </categories>
+</component>

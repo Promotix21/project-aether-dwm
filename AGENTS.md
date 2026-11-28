@@ -1,4 +1,10 @@
-# T3 Code
+# Aether
+
+Aether is an independent development workspace derived from T3 Code. Keep the provider adapter, logical thread, checkpoint and persistence boundaries compatible with upstream. Keep Aether state and app identity isolated from existing installations.
+
+Before changing provider behavior, check `docs/HANDOFF.md`, `docs/FEATURE_MATRIX.md`, and applicable upstream technical documentation. Record builds, tests and blockers using actual evidence. Never treat an application build or local commit as authorization to publish or deploy.
+
+## Upstream development guidance
 
 T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provider CLIs and agents (Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx) and serves web, desktop, and mobile clients.
 

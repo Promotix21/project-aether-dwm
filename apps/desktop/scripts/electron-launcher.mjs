@@ -13,12 +13,12 @@ const repoRoot = NodePath.resolve(desktopDir, "..", "..");
 const devBundleIdSuffix = NodePath.basename(repoRoot)
   .toLowerCase()
   .replaceAll(/[^a-z0-9]+/g, "");
-const APP_DISPLAY_NAME = isDevelopment ? "T3 Code (Dev)" : "T3 Code (Beta)";
+const APP_DISPLAY_NAME = isDevelopment ? "Aether (Dev)" : "Aether (Beta)";
 const APP_BUNDLE_ID = isDevelopment
-  ? `com.t3tools.t3code.dev.${devBundleIdSuffix || "local"}`
-  : "com.t3tools.t3code";
-const APP_PROTOCOL_SCHEMES = isDevelopment ? ["t3code-dev"] : ["t3code"];
-const LAUNCHER_VERSION = 20;
+  ? `local.aether.workspace.dev.${devBundleIdSuffix || "local"}`
+  : "local.aether.workspace";
+const APP_PROTOCOL_SCHEMES = isDevelopment ? ["aether-workspace-dev"] : ["aether-workspace"];
+const LAUNCHER_VERSION = 21;
 const developmentMacIconPngPath = NodePath.join(
   repoRoot,
   "assets",
@@ -268,8 +268,8 @@ function resolveMacBundleInfoPlistStrings(executableName) {
     CFBundleExecutable: executableName,
     CFBundleIconFile: "icon.icns",
     NSScreenCaptureUsageDescription:
-      "T3 Code captures the active window when you use the snapshot shortcut.",
-    NSDocumentsFolderUsageDescription: "T3 Code reads project files you open in the desktop app.",
+      "Aether captures the active window when you use the snapshot shortcut.",
+    NSDocumentsFolderUsageDescription: "Aether reads project files you open in the desktop app.",
   };
 }
 
@@ -425,10 +425,8 @@ function resolveLinuxSandboxArgs(electronBinaryPath) {
     return [];
   }
 
-  console.warn(
-    "[desktop-launcher] Electron chrome-sandbox is not root-owned with mode 4755; launching local Electron with --no-sandbox.",
-  );
-  return ["--no-sandbox"];
+  // Let Chromium use its namespace sandbox. Chromium aborts if neither sandbox can start.
+  return ["--disable-setuid-sandbox"];
 }
 
 function resolveElectronPath() {

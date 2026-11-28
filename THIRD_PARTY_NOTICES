@@ -1,0 +1,15 @@
+Aether foundation attribution
+
+T3 Code source, upstream revision 38aaacd480fe4dba82d71fa7fe565cce15a7858f
+Copyright (c) 2026 T3 Tools Inc.
+License: MIT. Preserve the upstream LICENSE in copies and distributions.
+Source: https://github.com/pingdotgg/t3code
+Branding policy: https://github.com/pingdotgg/t3code/blob/38aaacd480fe4dba82d71fa7fe565cce15a7858f/TRADEMARK.md
+
+Research references, with no code or dependency incorporated at this milestone:
+Agent Office — MIT — https://github.com/arxdsilva/agent-office
+SessionFlow — MIT — https://github.com/HarryHeYu/sessionFlow
+AgentCarry — Apache-2.0 — https://github.com/Jettlin927/agentcarry
+CodeGraph — Apache-2.0 — https://github.com/codegraph-ai/CodeGraph
+AionUi — Apache-2.0 — https://github.com/iOfficeAI/AionUi
+Granular — public documentation used as a product benchmark — https://www.granular.build/docs/
