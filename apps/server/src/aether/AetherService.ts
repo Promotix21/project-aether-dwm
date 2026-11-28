@@ -36,7 +36,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
+import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import * as Option from "effect/Option";
+
 import { ServerConfig } from "../config.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import {
   applyOnboarding,
@@ -52,6 +56,9 @@ import {
 import { graphCounts, queryGraph, rebuildGraph } from "./graph.ts";
 import {
   countHistory,
+  defaultHistoryHome,
+  type HistoryHome,
+  historyLocationsFor,
   indexHistory,
   readHistorySession,
   recapSession,
@@ -87,9 +94,64 @@ const attemptAsync = <A>(body: () => Promise<A>) =>
 
 const DEFAULT_CONTEXT_BUDGET = 6_000;
 
+const defaultHome = defaultHistoryHome().home;
+
+/** Account homes configured on provider instances: an instance `HOME`, or a driver's config dir. */
+export const instanceHistoryHomes = (
+  instances: Readonly<
+    Record<
+      string,
+      {
+        readonly driver: string;
+        readonly environment?: ReadonlyArray<{ readonly name: string; readonly value?: unknown }>;
+        readonly config?: unknown;
+      }
+    >
+  >,
+): ReadonlyArray<HistoryHome> =>
+  Object.values(instances).flatMap((instance) => {
+    // Secret-backed values are references, not paths, so only plain strings count.
+    const env = new Map(
+      (instance.environment ?? []).flatMap((v) =>
+        typeof v.value === "string" && v.value.trim() !== "" ? [[v.name, v.value.trim()]] : [],
+      ),
+    );
+    const homePath = (instance.config as { homePath?: unknown } | undefined)?.homePath;
+    const configured =
+      typeof homePath === "string" && homePath.trim() !== ""
+        ? expandHomePath(homePath.trim(), defaultHome)
+        : undefined;
+    const home = env.get("HOME") ? expandHomePath(env.get("HOME")!, defaultHome) : defaultHome;
+    const entry: HistoryHome = {
+      home,
+      claudeConfigDir:
+        env.get("CLAUDE_CONFIG_DIR") ||
+        (instance.driver === "claudeAgent" ? configured : undefined),
+      codexHome: env.get("CODEX_HOME") || (instance.driver === "codex" ? configured : undefined),
+      xdgDataHome: env.get("XDG_DATA_HOME") || undefined,
+    };
+    return home === defaultHome && !entry.claudeConfigDir && !entry.codexHome && !entry.xdgDataHome
+      ? []
+      : [entry];
+  });
+
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig;
   const projects = yield* ProjectService.ProjectService;
+  const settings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+  // Provider instances may run under another account home (profile switchers, CODEX_HOME, CLAUDE_CONFIG_DIR);
+  // their past sessions live there, so index those homes too.
+  const historyHomes = Option.match(settings, {
+    onNone: () => Effect.succeed([defaultHistoryHome()]),
+    onSome: (service) =>
+      service.getSettings.pipe(
+        Effect.map((current) => [
+          defaultHistoryHome(),
+          ...instanceHistoryHomes(current.providerInstances ?? {}),
+        ]),
+        Effect.orElseSucceed(() => [defaultHistoryHome()]),
+      ),
+  });
   let db: AetherDb | null = null;
   const database = () => {
     if (db === null) {
@@ -238,13 +300,14 @@ const make = Effect.gen(function* () {
     retrieve,
     indexHistory: Effect.fn("AetherService.indexHistory")(function* (projectId) {
       const { workspaceRoot } = yield* project(projectId);
+      const locations = historyLocationsFor(yield* historyHomes);
       return yield* attempt(() => {
         database()
           .prepare(
             "INSERT INTO projects (project_id, workspace_root) VALUES (?, ?) ON CONFLICT (project_id) DO NOTHING",
           )
           .run(projectId, workspaceRoot);
-        const result = indexHistory(database(), projectId, workspaceRoot);
+        const result = indexHistory(database(), projectId, workspaceRoot, locations);
         refreshGraph(projectId, workspaceRoot);
         return result;
       });

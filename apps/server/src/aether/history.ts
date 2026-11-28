@@ -41,25 +41,51 @@ export interface HistoryLocations {
   readonly antigravity: ReadonlyArray<string>;
 }
 
-const defaultHistoryLocations = (home = NodeOS.homedir(), env = process.env): HistoryLocations => ({
-  claude: [
-    ...new Set(
-      [env.CLAUDE_CONFIG_DIR, NodePath.join(home, ".claude")].filter((p): p is string => !!p),
+/** One account's data roots: a home directory plus any config dirs that override parts of it. */
+export interface HistoryHome {
+  readonly home: string;
+  readonly claudeConfigDir?: string | undefined;
+  readonly codexHome?: string | undefined;
+  readonly xdgDataHome?: string | undefined;
+}
+
+export const historyLocationsFor = (homes: ReadonlyArray<HistoryHome>): HistoryLocations => {
+  const unique = (paths: ReadonlyArray<string | undefined>) => [
+    ...new Set(paths.filter((p): p is string => !!p)),
+  ];
+  return {
+    claude: unique(homes.flatMap((h) => [h.claudeConfigDir, NodePath.join(h.home, ".claude")])).map(
+      (p) => NodePath.join(p, "projects"),
     ),
-  ].map((p) => NodePath.join(p, "projects")),
-  codex: [NodePath.join(env.CODEX_HOME ?? NodePath.join(home, ".codex"), "sessions")],
-  opencode: [
-    NodePath.join(
-      env.XDG_DATA_HOME ?? NodePath.join(home, ".local", "share"),
-      "opencode",
-      "opencode.db",
+    codex: unique(homes.map((h) => h.codexHome ?? NodePath.join(h.home, ".codex"))).map((p) =>
+      NodePath.join(p, "sessions"),
     ),
-  ],
-  antigravity: [
-    NodePath.join(home, ".gemini", "antigravity-cli", "conversation_summaries.db"),
-    NodePath.join(home, ".gemini", "antigravity", "conversation_summaries.db"),
-  ],
+    opencode: unique(
+      homes.map((h) =>
+        NodePath.join(
+          h.xdgDataHome ?? NodePath.join(h.home, ".local", "share"),
+          "opencode",
+          "opencode.db",
+        ),
+      ),
+    ),
+    antigravity: unique(
+      homes.flatMap((h) => [
+        NodePath.join(h.home, ".gemini", "antigravity-cli", "conversation_summaries.db"),
+        NodePath.join(h.home, ".gemini", "antigravity", "conversation_summaries.db"),
+      ]),
+    ),
+  };
+};
+
+export const defaultHistoryHome = (home = NodeOS.homedir(), env = process.env): HistoryHome => ({
+  home,
+  claudeConfigDir: env.CLAUDE_CONFIG_DIR,
+  codexHome: env.CODEX_HOME,
+  xdgDataHome: env.XDG_DATA_HOME,
 });
+
+const defaultHistoryLocations = () => historyLocationsFor([defaultHistoryHome()]);
 
 const normalize = (path: string) => {
   try {

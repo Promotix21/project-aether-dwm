@@ -16,7 +16,8 @@ import {
   upsertMemory,
 } from "./brain.ts";
 import { queryGraph, rebuildGraph } from "./graph.ts";
-import { indexHistory, readHistorySession, searchHistory } from "./history.ts";
+import { instanceHistoryHomes } from "./AetherService.ts";
+import { historyLocationsFor, indexHistory, readHistorySession, searchHistory } from "./history.ts";
 import { redact } from "./redact.ts";
 import { analyzeRepository } from "./repoAnalysis.ts";
 import { listFindings, runScans, securityOverview, updateFinding } from "./security.ts";
@@ -402,6 +403,47 @@ describe("historical sessions", () => {
 });
 
 describe("Security Center and graph", () => {
+  it("finds sessions under account homes configured on provider instances", () => {
+    const root = fixtureRepo();
+    const profile = tempDir("profile-home");
+    const codexHome = tempDir("codex-home");
+    const db = openAetherDb(NodePath.join(tempDir("state"), "aether.sqlite"));
+    const session = (id: string) =>
+      [
+        { timestamp: "2026-10-02T09:00:00Z", type: "session_meta", payload: { id, cwd: root } },
+        {
+          timestamp: "2026-10-02T09:00:01Z",
+          type: "response_item",
+          payload: {
+            type: "message",
+            role: "user",
+            content: [{ type: "input_text", text: `Work started in ${id}` }],
+          },
+        },
+      ]
+        .map((line) => JSON.stringify(line))
+        .join("\n");
+    write(
+      NodePath.join(profile, ".codex/sessions/2026/10/02"),
+      "rollout-p.jsonl",
+      session("in-profile"),
+    );
+    write(
+      NodePath.join(codexHome, "sessions/2026/10/03"),
+      "rollout-c.jsonl",
+      session("in-codex-home"),
+    );
+    const homes = instanceHistoryHomes({
+      claudeProfile: { driver: "claudeAgent", environment: [{ name: "HOME", value: profile }] },
+      codexWork: { driver: "codex", config: { homePath: codexHome } },
+      plain: { driver: "opencode" },
+    });
+    expect(homes).toHaveLength(2);
+    expect(indexHistory(db, P1, root, historyLocationsFor(homes)).providers).toContainEqual(
+      expect.objectContaining({ provider: "codex", indexed: 2 }),
+    );
+  });
+
   it("detects a synthetic secret, persists redacted findings per project and never marks controls verified", async () => {
     const root = fixtureRepo();
     const db = openAetherDb(NodePath.join(tempDir("state"), "aether.sqlite"));
