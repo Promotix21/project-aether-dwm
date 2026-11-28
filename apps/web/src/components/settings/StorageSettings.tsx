@@ -312,7 +312,11 @@ function CleanupResults({
             description={
               <span className="block space-y-2 wrap-anywhere select-text">
                 <span className={`block ${entry.outcome === "failed" ? "text-destructive" : ""}`}>
-                  {entry.reason}
+                  {entry.outcome === "eligible"
+                    ? gt("Can be removed: {reason}", { reason: entry.reason })
+                    : entry.outcome === "kept"
+                      ? gt("Protected: {reason}", { reason: entry.reason })
+                      : entry.reason}
                 </span>
                 <span className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-l border-border/60 pl-3">
                   <span>
@@ -348,6 +352,7 @@ function CleanupResults({
             }
             control={
               (entry.outcome === "removed" ||
+                entry.outcome === "eligible" ||
                 (entry.outcome === "kept" && entry.bytes !== null)) && (
                 <span className="text-xs text-muted-foreground">
                   {[
@@ -399,6 +404,79 @@ const storageCleanupPermissionsAtom = environmentAtomList(
   serverEnvironment.runStorageCleanup.permissionAtom,
 );
 
+const DISK_LEVEL_CLASS = {
+  ok: "text-muted-foreground",
+  warning: "text-warning",
+  restricted: "text-destructive",
+  critical: "text-destructive",
+} as const;
+
+function DiskUsageRows({ report }: { report: StorageCleanupReport }) {
+  const gt = useGT();
+  const disk = report.disk;
+  if (!disk) return null;
+  const levelLabel = {
+    ok: gt("OK"),
+    warning: gt("Low"),
+    restricted: gt("Very low: setup scripts paused"),
+    critical: gt("Critical: new worktrees paused"),
+  } as const;
+  const seen = new Set<string>();
+  const byProject = new Map<string, number>();
+  for (const entry of report.entries) {
+    if (entry.kind !== "worktree" || entry.bytes === null) continue;
+    const key = entry.projectPath ?? gt("No project");
+    byProject.set(key, (byProject.get(key) ?? 0) + entry.bytes);
+  }
+  return (
+    <>
+      {disk.volumes
+        .filter((volume) => {
+          const key = `${volume.freeBytes}:${volume.totalBytes}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .map((volume) => (
+          <SettingsRow
+            key={`volume:${volume.path}`}
+            title={gt("Free space · {label}", { label: volume.label })}
+            description={<code className="wrap-anywhere select-text">{volume.path}</code>}
+            control={
+              <span className={`text-xs ${DISK_LEVEL_CLASS[volume.level]}`}>
+                {gt("{free} free of {total} · {level}", {
+                  free: formatBytes(volume.freeBytes),
+                  total: formatBytes(volume.totalBytes),
+                  level: levelLabel[volume.level],
+                })}
+              </span>
+            }
+          />
+        ))}
+      {disk.categories.map((category) => (
+        <SettingsRow
+          key={`category:${category.label}:${category.path}`}
+          title={category.label}
+          description={<code className="wrap-anywhere select-text">{category.path}</code>}
+          control={
+            <span className="text-xs text-muted-foreground">
+              {category.bytes === null ? gt("Unknown") : formatBytes(category.bytes)}
+            </span>
+          }
+        />
+      ))}
+      {[...byProject].map(([project, bytes]) => (
+        <SettingsRow
+          key={`project:${project}`}
+          title={gt("Worktrees for project")}
+          description={<code className="wrap-anywhere select-text">{project}</code>}
+          control={<span className="text-xs text-muted-foreground">{formatBytes(bytes)}</span>}
+        />
+      ))}
+    </>
+  );
+}
+
 function CleanupSection() {
   const messages = useMessages();
   const setting = useSearchableSetting();
@@ -406,7 +484,7 @@ function CleanupSection() {
   const nowMinute = useNowMinute();
   const nowMs = Date.parse(`${nowMinute}:00.000Z`);
   const { connectedEnvironments } = useSettingsScope();
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<"scan" | "clean" | null>(null);
   const run = useAtomCommand(serverEnvironment.runStorageCleanup);
   const supported = connectedEnvironments.filter(
     (environment) => environment.serverConfig?.environment.capabilities.storageCleanupRun === true,
@@ -424,69 +502,61 @@ function CleanupSection() {
       failed: query._tag === "Failure",
     };
   });
-  const hasRules = supported.some((environment) => {
-    const settings = environment.serverConfig?.settings;
-    if (!settings) return false;
-    const enabled = (rules: WorktreeCleanupRules) =>
-      rules.worktreeAfterDays !== null ||
-      rules.worktreeSettledAfterDays !== null ||
-      rules.worktreeOnMerge ||
-      rules.worktreeOnDelete ||
-      rules.worktreeUnchanged;
-    return (
-      settings.storageCleanup.browserArtifactsAfterDays !== null ||
-      settings.storageCleanup.logsAfterDays !== null ||
-      enabled(resolveWorktreeCleanup(settings, null)) ||
-      Object.values(settings.projectSettingsOverrides).some(
-        (override) =>
-          override.worktreeCleanup?.mode === "custom" && enabled(override.worktreeCleanup.rules),
-      )
-    );
-  });
   if (supported.length === 0) return null;
   const summaries = supported.map((environment) => {
     const query = state.find((entry) => entry.environmentId === environment.environmentId);
     const report = query?.report ?? null;
+    const when = report ? formatRelativeTimeLabel(report.finishedAt, nowMs, messages) : "";
     return {
       environment,
       report,
       label: settingsScopeEnvironmentLabel(environment, connectedEnvironments),
       counts: report
-        ? report.counts.failed > 0
-          ? gt("{removed} removed, {kept} kept, {failed} failed", report.counts)
-          : gt("{removed} removed, {kept} kept", report.counts)
+        ? report.dryRun
+          ? gt("{eligible} can be removed, {kept} protected", report.counts)
+          : report.counts.failed > 0
+            ? gt("{removed} removed, {kept} kept, {failed} failed", report.counts)
+            : gt("{removed} removed, {kept} kept", report.counts)
         : "",
       description: report
-        ? report.counts.failed > 0
-          ? gt(
-              "{count, plural, one {Last run {when}. {bytes} recovered. {count} item couldn't be removed.} other {Last run {when}. {bytes} recovered. {count} items couldn't be removed.}}",
-              {
-                count: report.counts.failed,
-                when: formatRelativeTimeLabel(report.finishedAt, nowMs, messages),
-                bytes: formatBytes(report.bytesFreed),
-              },
-            )
-          : gt("Last run {when}. {bytes} recovered.", {
-              when: formatRelativeTimeLabel(report.finishedAt, nowMs, messages),
+        ? report.dryRun
+          ? gt("Scanned {when}. {bytes} can be recovered from {count} items.", {
+              when,
               bytes: formatBytes(report.bytesFreed),
+              count: report.counts.eligible,
             })
+          : report.counts.failed > 0
+            ? gt(
+                "{count, plural, one {Last run {when}. {bytes} recovered. {count} item couldn't be removed.} other {Last run {when}. {bytes} recovered. {count} items couldn't be removed.}}",
+                { count: report.counts.failed, when, bytes: formatBytes(report.bytesFreed) },
+              )
+            : gt("Last run {when}. {bytes} recovered.", {
+                when,
+                bytes: formatBytes(report.bytesFreed),
+              })
         : query?.failed
           ? gt("Could not load the last run.")
           : query?.loading
             ? gt("Loading last run…")
-            : gt("Cleanup hasn't run yet."),
+            : gt("Scan to see storage use and what can be removed safely."),
     };
   });
-  const deleteNow = async () => {
+  const canClean = state.some(
+    (entry) => entry.allowed && entry.report?.dryRun === true && entry.report.counts.eligible > 0,
+  );
+  const start = async (mode: "scan" | "clean") => {
     if (pending) return;
-    setPending(true);
+    setPending(mode);
     await Promise.all(
       supported
         .filter((environment) =>
           state.some((entry) => entry.environmentId === environment.environmentId && entry.allowed),
         )
         .map(async (environment) => {
-          const result = await run({ environmentId: environment.environmentId, input: {} });
+          const result = await run({
+            environmentId: environment.environmentId,
+            input: mode === "scan" ? { dryRun: true } : {},
+          });
           if (result._tag === "Success") {
             const failures = result.value.entries.filter((entry) => entry.outcome === "failed");
             if (failures.length > 0)
@@ -503,41 +573,58 @@ function CleanupSection() {
             });
           }
         }),
-    ).finally(() => setPending(false));
+    ).finally(() => setPending(null));
   };
   return (
-    <SettingsSection id="storage-cleanup" title={gt("Cleanup")} variant="plain">
+    <SettingsSection id="storage-cleanup" title={gt("Storage & Cleanup")} variant="plain">
       <SettingsGroup>
         <SettingsRow
           {...setting("storage-delete-now")}
           description={
             <span>
-              {!hasRules
-                ? gt("Turn on a cleanup rule to use this.")
-                : summaries.map(({ environment, label, description }) => (
-                    <span key={environment.environmentId} className="block">
-                      {supported.length > 1 ? `${label}: ` : ""}
-                      {description}
-                    </span>
-                  ))}
+              {summaries.map(({ environment, label, description }) => (
+                <span key={environment.environmentId} className="block">
+                  {supported.length > 1 ? `${label}: ` : ""}
+                  {description}
+                </span>
+              ))}
+              <span className="block">
+                {gt(
+                  "Clean removes only items the scan marked removable and checks each one again first. Worktrees with local, ignored or unpushed work, nested repositories and active threads are always kept.",
+                )}
+              </span>
             </span>
           }
           control={
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pending || !hasRules || !state.some((entry) => entry.allowed)}
-              onClick={() => void deleteNow()}
-            >
-              {pending ? gt("Deleting…") : gt("Delete now")}
-            </Button>
+            <span className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={pending !== null || !state.some((entry) => entry.allowed)}
+                onClick={() => void start("scan")}
+              >
+                {pending === "scan" ? gt("Scanning…") : gt("Scan storage")}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={pending !== null || !canClean}
+                onClick={() => void start("clean")}
+              >
+                {pending === "clean" ? gt("Cleaning…") : gt("Clean safe items")}
+              </Button>
+            </span>
           }
         />
+        {summaries.map(
+          ({ environment, report }) =>
+            report && <DiskUsageRows key={`disk:${environment.environmentId}`} report={report} />,
+        )}
       </SettingsGroup>
       {summaries.some(({ report }) => report !== null) && (
         <FoldedSettingsSection
           id="storage-cleanup-last-run"
-          title={gt("Last run")}
+          title={gt("Scan and cleanup results")}
           headerPlacement="inside"
           summary={lastRunSummary(
             summaries.filter(({ report }) => report !== null),

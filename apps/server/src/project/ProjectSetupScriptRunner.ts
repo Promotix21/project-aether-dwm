@@ -22,6 +22,7 @@ import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import * as ProjectService from "./ProjectService.ts";
+import { lowDiskRefusal } from "../aether/diskGuard.ts";
 
 export interface ProjectSetupScriptRunnerResultNoScript {
   readonly status: "no-script";
@@ -117,10 +118,20 @@ export class ProjectSetupScriptUnsupportedShellError extends Schema.TaggedError<
   }
 }
 
+export class ProjectSetupScriptLowDiskError extends Schema.TaggedError<ProjectSetupScriptLowDiskError>()(
+  "ProjectSetupScriptLowDiskError",
+  { worktreePath: Schema.String, detail: Schema.String },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
 export const ProjectSetupScriptRunnerError = Schema.Union([
   ProjectSetupScriptOperationError,
   ProjectSetupScriptProjectNotFoundError,
   ProjectSetupScriptUnsupportedShellError,
+  ProjectSetupScriptLowDiskError,
 ]);
 export type ProjectSetupScriptRunnerError = typeof ProjectSetupScriptRunnerError.Type;
 
@@ -500,6 +511,16 @@ export const make = Effect.gen(function* () {
       return {
         status: "no-script",
       } as const;
+    }
+    if (trigger === "setup") {
+      const lowDisk = yield* Effect.promise(() =>
+        lowDiskRefusal(input.worktreePath, "setup-script"),
+      );
+      if (lowDisk !== null)
+        return yield* new ProjectSetupScriptLowDiskError({
+          worktreePath: input.worktreePath,
+          detail: lowDisk,
+        });
     }
 
     // Earlier settle shells may still run foreground programs; do not type resumed settles into them.

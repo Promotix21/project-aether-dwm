@@ -53,3 +53,36 @@ Order the list globally, or override it for one project under **This project**. 
 - **Delegation**: an agent can hand part of a task to a worker in its own git worktree and review the result before anything merges.
 
 The terminal, files, diff and browser preview are in the panels on the right of each conversation.
+
+## Storage and disk safety
+
+Open **Settings → Maintenance → Storage & Cleanup**.
+
+1. Click **Scan storage**. Nothing is deleted. The scan shows free space on the drive that holds Aether's data and on the worktree drive, the size of Aether's application data, logs, browser artifacts, provider caches and worktrees, worktree size per project, and the amount that can be recovered.
+2. Open **Scan and cleanup results** to see every item. **Can be removed** items give the reason. **Protected** items say why they are kept.
+3. Click **Clean safe items** to remove only what the scan marked removable. Each item is checked again just before removal, and the result shows the space actually recovered.
+
+What a manual cleanup may remove when you have not set your own worktree rules:
+
+- Worktrees whose thread was archived or settled and that have no commits beyond the project branch, worktrees whose branch was merged, and worktrees whose threads you deleted.
+- Rotated logs older than 14 days and browser artifacts older than 30 days. The current log files are never touched.
+
+Always kept: worktrees with an open terminal, a running agent or an active thread, worktrees shared by other active threads, uncommitted or hidden edits, unpushed or unmerged commits, untracked or ignored files (only `node_modules` counts as disposable), nested repositories or worktrees, submodules with local work, locked or paused (rebase, merge) worktrees, worktrees no thread owns, and your project folders. Removal uses `git worktree remove`; local branches are never deleted.
+
+If cleanup removed a conversation's worktree, the conversation shows **This conversation's worktree was cleaned up**. Its history and branch are kept, and your next message recreates the worktree from that branch.
+
+Automatic worktree cleanup stays **off** until you turn on a rule under **Settings → Worktrees → Cleanup**. Rotated logs and browser artifacts expire automatically (14 and 30 days); change either under **Artifacts and logs** in the same Maintenance page.
+
+**Where things are stored**
+
+| What                                       | Location                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------- |
+| Conversations, settings, Brain, accounts   | `~/.aether-workspace/userdata` (never cleaned)                      |
+| Logs (bounded: 10 rotated files per trace) | `~/.aether-workspace/userdata/logs`                                 |
+| Provider catalog caches                    | `~/.aether-workspace/caches`                                        |
+| New worktrees                              | `/data/aether-worktrees` (Settings → Worktrees → Worktree location) |
+| Electron cache                             | `~/.config/aether-workspace`                                        |
+
+**Low disk protection.** Aether checks the drive that will receive the files. Below 30 GB free the Storage page shows **Low**. Below 20 GB it pauses project setup scripts (dependency installs and builds). Below 10 GB it refuses to create new worktrees. To change a limit, start Aether with `AETHER_DISK_WARNING_GB`, `AETHER_DISK_RESTRICT_GB` or `AETHER_DISK_CRITICAL_GB` set.
+
+**Delegation limits.** An agent can delegate at most 3 levels deep, and at most 12 delegated tasks run at once. Set `AETHER_DELEGATION_MAX_DEPTH` or `AETHER_DELEGATION_MAX_ACTIVE` to change them.

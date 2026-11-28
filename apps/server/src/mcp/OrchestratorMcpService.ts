@@ -145,6 +145,7 @@ import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlTo
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
+import { delegationLimits } from "../aether/delegationLimits.ts";
 
 // Return recoverable handles before common MCP client timeouts expire.
 const DEFAULT_WAIT_TIMEOUT_MS = 30_000;
@@ -3008,6 +3009,35 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
+      if (!isRetryOfAcceptedDelegation) {
+        const limits = delegationLimits();
+        let depth = 1;
+        let lineage = parent.thread.lineage as typeof parent.thread.lineage | undefined;
+        while (lineage?.relationshipToParent === "subagent" && lineage.parentThreadId !== null) {
+          depth++;
+          if (depth > limits.maxDepth) break;
+          const ancestor = yield* threadManagement
+            .getThreadShell(lineage.parentThreadId)
+            .pipe(Effect.mapError(threadManagementFailure));
+          if (ancestor === null) break;
+          lineage = ancestor.lineage;
+        }
+        if (depth > limits.maxDepth) {
+          return yield* failure(
+            "invalid_request",
+            `Delegation depth limit reached (${limits.maxDepth} levels). Finish this task here instead of delegating further. The limit is set by AETHER_DELEGATION_MAX_DEPTH.`,
+          );
+        }
+        const active = yield* threadManagement
+          .listActiveSubagentThreadIds()
+          .pipe(Effect.mapError(threadManagementFailure));
+        if (active.length >= limits.maxActive) {
+          return yield* failure(
+            "invalid_request",
+            `${active.length} delegated tasks are already running, the limit is ${limits.maxActive}. Wait for one to finish before delegating more. The limit is set by AETHER_DELEGATION_MAX_ACTIVE.`,
+          );
+        }
+      }
       const target = yield* resolveTargetRechecking({
         parent,
         target: input.target,

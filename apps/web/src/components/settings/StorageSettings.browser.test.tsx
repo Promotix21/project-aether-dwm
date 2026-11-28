@@ -149,19 +149,34 @@ const panel = () => (
     <StorageCleanupSections />
   </RegistryProvider>
 );
-const deleteButton = (container: HTMLElement) =>
-  Array.from(container.querySelectorAll("button")).find(
-    (button) => button.textContent === "Delete now",
-  )!;
+const buttonNamed = (container: HTMLElement, name: string) =>
+  Array.from(container.querySelectorAll("button")).find((button) => button.textContent === name)!;
 
-it("keeps cleanup disabled when settled retention and all other rules are off", async () => {
+it("scans without deleting and keeps Clean disabled until a scan finds removable items", async () => {
   setup();
+  state.run.mockResolvedValue({
+    _tag: "Success",
+    value: {
+      trigger: "manual",
+      dryRun: true,
+      startedAt: "2026-11-28T00:00:00.000Z",
+      finishedAt: "2026-11-28T00:00:01.000Z",
+      entries: [],
+      counts: { removed: 0, kept: 0, failed: 0, eligible: 0 },
+      omittedCount: 0,
+      bytesFreed: 0,
+    },
+  });
   await using screen = await render(panel());
-  const button = deleteButton(screen.container);
-
-  expect(button.disabled).toBe(true);
-  await act(async () => button.click());
+  const clean = buttonNamed(screen.container, "Clean safe items");
+  expect(clean.disabled).toBe(true);
+  await act(async () => clean.click());
   expect(state.run).not.toHaveBeenCalled();
+
+  const scan = buttonNamed(screen.container, "Scan storage");
+  expect(scan.disabled).toBe(false);
+  await act(async () => scan.click());
+  expect(state.run).toHaveBeenCalledWith(expect.objectContaining({ input: { dryRun: true } }));
 });
 
 const rule = "Delete old browser artifacts";

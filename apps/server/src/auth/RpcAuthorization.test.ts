@@ -939,7 +939,7 @@ it.effect("denies manual cleanup before the handler without settings permission"
                 startedAt: "2026-10-09T12:00:00.000Z",
                 finishedAt: "2026-10-09T12:00:00.000Z",
                 entries: [],
-                counts: { removed: 0, kept: 0, failed: 0 },
+                counts: { removed: 0, kept: 0, failed: 0, eligible: 0 },
                 omittedCount: 0,
                 bytesFreed: 0,
               };

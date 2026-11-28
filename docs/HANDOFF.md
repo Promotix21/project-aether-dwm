@@ -26,12 +26,14 @@ The owner's real profile is configured with Codex, Claude (claude) and Claude (c
 
 ## Known limitations
 
-- **Antigravity** needs one Google sign-in per account in Settings → Providers. Live Antigravity turns are unverified until then.
+- **Antigravity**: both accounts signed in and verified live (2026-11-28). Account 1 lists 5 models, account 2 lists 11; Gemini models offer Low/Medium/High (Hydrogen and Neon also Extra) thinking.
 - Claude transcripts do not record which account wrote them, and both of the owner's Claude profiles symlink `projects/` to the shared `~/.claude/projects`, so History shows those sessions under Claude Code without an account. Aether threads do record the account of every turn.
 - Claude sessions load the owner's global plugin MCP servers (about 15–18 sign-in notices per session); Codex loads its global MCP servers.
 - About 140 inherited "T3 Code" strings remain in rarely seen remote/Connect copy and in the add-account note.
 - The manual model picker lists paid OpenCode Vertex models without a billing badge; automatic fallback never picks them. Subscription Claude and Codex models show billing "unknown", so Free Models Only never falls back to them.
-- Upstream `delegate_task` has no explicit nesting-depth cap.
+- `delegate_task` is capped at depth 3 and 12 active tasks (`AETHER_DELEGATION_MAX_DEPTH`, `AETHER_DELEGATION_MAX_ACTIVE`, `apps/server/src/aether/delegationLimits.ts`).
+- Storage: Settings → Maintenance → Storage & Cleanup (scan, then clean). Free-space guard in `apps/server/src/aether/diskGuard.ts` (worktree creation and setup scripts). Upstream #25843 and #9085 are only partly fixed upstream: orphaned worktrees and worktrees of archived threads deleted from the web are listed, never removed. That matches the "never delete uncertain data" rule.
+- `storageCleanup.test.ts` "on a git worktree's dev home, a custom worktrees folder ends kept" fails on this checkout with and without Aether changes (environment-dependent dev-home detection).
 - Product name "Aether (Beta)" at version 0.1.13 (upstream version line); the V1 checkpoint is the git tag.
 - 5 dependency advisories remain open ([SECURITY_TRIAGE.md](SECURITY_TRIAGE.md)). OSV-Scanner sends package names and versions to osv.dev; Semgrep fetches `p/default` with metrics off.
 - 24 `scripts/build-desktop-artifact.test.ts` failures pre-date Aether (upstream assertions and macOS fixtures).

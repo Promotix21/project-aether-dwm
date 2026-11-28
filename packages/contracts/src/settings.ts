@@ -1346,9 +1346,36 @@ export function databaseReclaimMinutes(status: DatabaseStorageStatus): number {
   return Math.max(1, Math.ceil(liveGiB / 2));
 }
 
+export const StorageDiskLevel = Schema.Literals(["ok", "warning", "restricted", "critical"]);
+export const StorageDiskUsage = Schema.Struct({
+  volumes: Schema.Array(
+    Schema.Struct({
+      label: Schema.String,
+      path: Schema.String,
+      freeBytes: Schema.Number,
+      totalBytes: Schema.Number,
+      level: StorageDiskLevel,
+    }),
+  ),
+  categories: Schema.Array(
+    Schema.Struct({
+      label: Schema.String,
+      path: Schema.String,
+      bytes: Schema.NullOr(Schema.Number),
+    }),
+  ),
+  thresholds: Schema.Struct({
+    warningBytes: Schema.Number,
+    restrictBytes: Schema.Number,
+    criticalBytes: Schema.Number,
+  }),
+});
+export type StorageDiskUsage = typeof StorageDiskUsage.Type;
+
 export const StorageCleanupReportEntry = Schema.Struct({
   kind: Schema.Literals(["worktree", "browser-artifacts", "logs"]),
-  outcome: Schema.Literals(["removed", "kept", "failed"]),
+  /** "eligible": a scan found it removable; nothing was deleted. */
+  outcome: Schema.Literals(["removed", "kept", "failed", "eligible"]),
   reason: Schema.String,
   path: Schema.NullOr(Schema.String),
   projectPath: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1363,9 +1390,17 @@ export const StorageCleanupReport = Schema.Struct({
   startedAt: Schema.String,
   finishedAt: Schema.String,
   entries: Schema.Array(StorageCleanupReportEntry),
-  counts: Schema.Struct({ removed: Schema.Number, kept: Schema.Number, failed: Schema.Number }),
+  counts: Schema.Struct({
+    removed: Schema.Number,
+    kept: Schema.Number,
+    failed: Schema.Number,
+    eligible: Schema.Number.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
+  }),
   omittedCount: Schema.Number,
   bytesFreed: Schema.Number.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
+  /** A scan reports what a cleanup would remove; `bytesFreed` is then the reclaimable total. */
+  dryRun: Schema.optionalKey(Schema.Boolean),
+  disk: Schema.optionalKey(StorageDiskUsage),
 });
 export type StorageCleanupReport = typeof StorageCleanupReport.Type;
 
@@ -1380,10 +1415,11 @@ export const StorageCleanupSettings = Schema.Struct({
   worktreeOnMerge: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   worktreeOnDelete: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   worktreeUnchanged: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  // Aether: rotated logs and browser captures expire by default; worktree rules stay opt-in.
   browserArtifactsAfterDays: StorageRetentionDays.pipe(
-    Schema.withDecodingDefault(Effect.succeed(null)),
+    Schema.withDecodingDefault(Effect.succeed(30)),
   ),
-  logsAfterDays: StorageRetentionDays.pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+  logsAfterDays: StorageRetentionDays.pipe(Schema.withDecodingDefault(Effect.succeed(14))),
 });
 export type StorageCleanupSettings = typeof StorageCleanupSettings.Type;
 

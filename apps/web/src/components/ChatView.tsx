@@ -45,6 +45,7 @@ import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFind, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./chat/ThreadFindBar";
 import { useUsageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
+import { useCleanedWorktreeBannerItem } from "./chat/CleanedWorktreeBanner";
 import {
   isThreadEnvironmentLocked,
   resolveDraftHeroState,
@@ -2768,6 +2769,12 @@ export default function ChatView(props: ChatViewProps) {
     );
     return item ? [item] : [];
   });
+  const cleanedWorktreeBanner = useCleanedWorktreeBannerItem({
+    environmentId,
+    threadId: isServerThread ? (activeThread?.id ?? null) : null,
+    worktreePath: activeThread?.worktreePath ?? null,
+    branch: activeThread?.branch ?? null,
+  });
   const limitRecoveryBanner = useUsageLimitRecoveryBannerItem(
     limitRecoveryRun !== null && activeThreadShell !== null
       ? {
@@ -2841,6 +2848,7 @@ export default function ChatView(props: ChatViewProps) {
           ]
         : [];
     const limitRecoveryItems = limitRecoveryBanner === null ? [] : [limitRecoveryBanner];
+    const cleanedWorktreeItems = cleanedWorktreeBanner === null ? [] : [cleanedWorktreeBanner];
     const extensionStatusBanner = extensionStatusBannerItem(
       deriveProviderExtensionStatuses(serverProjection),
     );
@@ -2865,6 +2873,7 @@ export default function ChatView(props: ChatViewProps) {
         ...feedbackBannerItems,
         ...fallbackItems,
         ...limitRecoveryItems,
+        ...cleanedWorktreeItems,
         ...extensionStatusItems,
         ...usageLimitsItems,
         ...projectCloneItems,
@@ -2877,6 +2886,7 @@ export default function ChatView(props: ChatViewProps) {
       ...feedbackBannerItems,
       ...fallbackItems,
       ...limitRecoveryItems,
+      ...cleanedWorktreeItems,
       ...extensionStatusItems,
       ...usageLimitsItems,
       ...projectCloneItems,

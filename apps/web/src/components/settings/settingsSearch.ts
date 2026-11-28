@@ -267,10 +267,14 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "storage-delete-now",
-    title: msg("Delete now"),
+    title: msg("Storage & Cleanup"),
     to: "/settings/maintenance",
     scope: "environment-defaults",
-    searchTerms: [msg("storage cleanup run now results report removed kept failed")],
+    searchTerms: [
+      msg(
+        "storage cleanup scan disk space free reclaim delete now results report removed kept failed",
+      ),
+    ],
   },
   {
     id: "storage-worktrees",
