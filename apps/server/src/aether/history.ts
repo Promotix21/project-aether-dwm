@@ -113,10 +113,11 @@ const collectFiles = (raw: string, root: string, into: Set<string>) => {
   }
 };
 
+// Harness-injected turns: provider instruction files, environment blocks, slash-command echoes.
 const isUserNoise = (text: string) =>
   /^\s*<(command-|local-command|system-reminder|environment_context|user_instructions|permissions)/.test(
     text,
-  );
+  ) || /^\s*# (AGENTS|CLAUDE|GEMINI)\.md instructions for /.test(text);
 
 const stampOf = (path: string) => {
   const stat = NodeFS.statSync(path);

@@ -326,6 +326,17 @@ describe("historical sessions", () => {
           payload: {
             type: "message",
             role: "user",
+            content: [
+              { type: "input_text", text: "# AGENTS.md instructions for /repo\n\nGlobal rules" },
+            ],
+          },
+        }),
+        JSON.stringify({
+          timestamp: "2026-10-02T09:00:01Z",
+          type: "response_item",
+          payload: {
+            type: "message",
+            role: "user",
             content: [{ type: "input_text", text: "Add order routes" }],
           },
         }),
@@ -373,7 +384,9 @@ describe("historical sessions", () => {
     const hits = searchHistory(db, { projectId: P1, query: "refund" });
     expect(hits.map((h) => h.key)).toEqual(["claudeAgent:claude-1"]);
     expect(hits[0]?.files).toEqual(["src/server/checkout.ts"]);
-    expect(searchHistory(db, { projectId: P1, provider: "codex" })).toHaveLength(1);
+    expect(searchHistory(db, { projectId: P1, provider: "codex" }).map((h) => h.title)).toEqual([
+      "Add order routes",
+    ]);
     expect(
       searchHistory(db, {
         projectId: P1,
