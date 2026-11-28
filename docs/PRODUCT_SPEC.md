@@ -63,11 +63,13 @@ Agent Skills-compatible `SKILL.md` packages (https://agentskills.io/specificatio
 
 ## 8. Remaining master-directive scope
 
+**Status at V1 (`aether/v1.0.0`):** delivered from this list: knowledge graph visualization, file workspace, integrated terminal, browser preview, git worktrees and delegation, MCP integrations, Security Center release readiness, and several accounts per provider. **Post-V1 backlog under feature freeze:** Kanban and roadmap, the Environment Health Center beyond the disk guard, extra skill packs, the Granular-inspired redesign, orchestration enhancements (boss-worker UI, delegation depth caps), preview annotations, quality gates and wider release governance. Backlog items start only from daily-use feedback.
+
 Boss-worker orchestration; Kanban and roadmap; knowledge graph visualization; file workspace; integrated terminal; browser preview with visual annotations; git worktrees; credential vault; MCP integrations; a professional Granular-inspired workspace redesign; engineering quality gates; release governance; and an **Environment Health Center** covering disk, CPU/RAM, cache sizes, runtime and package-manager versions, provider connectivity and auth, dev servers, port conflicts, orphaned processes, temp test artifacts and dependency health. It warns before resource-exhausting operations and never auto-deletes user data.
 
 ## 9. Implementation order (milestone 03 onward)
 
-1. Preserve evidence and requirements. 2. Configurable provider recovery. 3. Historical session discovery. 4. Project Brain persistence. 5. Onboarding. 6. Retrieval in provider sessions. 7. Skill Library. 8. Security registry. 9. Security skills. 10. Scanner adapters and findings. 11. Brain and Security Center UI. 12. Graph foundation. 13. The rest of §8. When something is blocked, continue with independent work.
+1. Preserve evidence and requirements. 2. Configurable provider recovery. 3. Historical session discovery. 4. Project Brain persistence. 5. Onboarding. 6. Retrieval in provider sessions. 7. Skill Library. 8. Security registry. 9. Security skills. 10. Scanner adapters and findings. 11. Brain and Security Center UI. 12. Graph foundation. 13. The rest of §8. When something is blocked, continue with independent work. Items 1–12 are complete at V1; item 13 is the post-V1 backlog in §8.
 
 ## 10. Milestone 03 acceptance criteria
 

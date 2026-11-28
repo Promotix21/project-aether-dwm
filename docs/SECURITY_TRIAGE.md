@@ -10,6 +10,10 @@ These classifications come from Aether's Security Center scanning this repositor
 | Assigned-secret pattern, `apps/server/src/auth/EnvironmentAuth.ts:1177`             | False positive                     | `"dpop-access-token"` is a session-method discriminator, one of the `Schema.Literals` in `SessionStore.ts` and `packages/contracts/src/auth.ts`. The actual token is minted inside `sessions.issue()` and never appears in source.        |
 | Assigned-secret pattern, `apps/server/src/serverSettings.ts:459`                    | False positive                     | `LEGACY_BITBUCKET_SECRET_NAMES` maps legacy setting fields to secret-store key names. Values move through `ServerSecretStore` get/set during migration. No credential appears in source.                                                  |
 
+## Multiple-account integration (V1)
+
+No dependencies changed, so the 5 open advisories below are unchanged. Account `HOME` values are stored in the encrypted secret store, not in `settings.json`. Provider credentials are never copied: Claude accounts use their existing profile homes and Antigravity accounts sign in through agy into their own profile. A scan of the app state, logs and handoff records for both Claude accounts' tokens found no copies.
+
 ## Dependency advisories (`pnpm audit`, 7 at milestone 04)
 
 | Package (installed)      | Advisory                                 | Severity      | Path / exposure                                                                                                     | Action                                                                                                                                                                                                                       |
