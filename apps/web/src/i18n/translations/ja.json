@@ -2274,7 +2274,7 @@
   "ae659281075cedc6": "コンピューターが接続されていません",
   "3ad17519c118edf8": "電源を入れ直すか、別のコンピューターを接続してください。",
   "1fa714c0c7855545": "エージェントはあなたのコンピューターで実行されます。",
-  "5ba39b13f1bfe4f5": "エージェントはあなたのコンピューターで実行されます。まずそのコンピューターで T3 Code を起動してください。",
+  "9bfcf4c3a95fbe22": "Your agents run on your computer. Start Aether there first.",
   "0e2f68b7c6915c72": "環境を開く",
   "6b4bbecf3df324fa": "サインインを再試行",
   "83be7aade7ff6360": "サインイン済み",
@@ -3524,6 +3524,9 @@
   "984c25ffcae69300": "バックエンドを追加",
   "08570ee0982df89d": "ペアリングしています...",
   "3bbae7c96b6cbfc3": "アプリを開く",
+  "59d091a1230a7fff": "Continue with another provider",
+  "7d2c983cb75be1dc": "Inspect handoff context",
+  "ccaa93606263729c": "Fallback priorities",
   "49cc06e79f21f85a": "{seconds}秒",
   "8603d41c52392f1d": "{minutes}分{seconds}秒",
   "f2a955905704b91d": "{hours}時間{minutes}分",
@@ -6491,7 +6494,7 @@
   "a0fd24f965eb070b": "スレッドの履歴をインポートできませんでした。",
   "a506c135c2183ac3": "{count, plural, other {{count} 個のフォルダー}}",
   "efc48b9736a534bc": "たった今",
-  "edf393ff951b533a": "T3 Code へようこそ",
+  "bdd992caf1ea7691": "Welcome to Aether",
   "3cc77f9daa7eeafd": [
     {
       "t": "span",
@@ -6506,16 +6509,7 @@
   ],
   "216ab7514aea1d61": "エージェントなしで開始",
   "501ce2d99da8bfd1": "開始するにはエージェントを 1 つセットアップしてください。",
-  "b089e0792d542bed": [
-    "T3 Code はアプリの改善のために仮名化された製品の使用状況データを収集します。オプトアウトの方法は",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "プライバシーポリシー"
-    },
-    " をご覧ください。"
-  ],
+  "44cb5bc94474fee1": "Aether sends no usage analytics unless you opt in.",
   "b33f35083757b42c": [
     {
       "t": "a",

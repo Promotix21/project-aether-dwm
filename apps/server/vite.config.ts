@@ -119,6 +119,11 @@ export default mergeConfig(
       outDir: packBootstrap ? "dist-exe" : packExecutable ? cliAssetDir : "dist",
       sourcemap: !packExecutable,
       clean: true,
+      // Built-in Aether skills are read from disk next to bin.mjs (skills.ts walks up to `skills/`),
+      // so installed builds never depend on the source checkout.
+      ...(packExecutable
+        ? {}
+        : { copy: [{ from: NodePath.join(import.meta.dirname, "../../skills"), to: "dist" }] }),
       // SEA can only resolve built-ins; keep dynamic imports inside each emitted module.
       ...(packExecutable ? { outputOptions: { codeSplitting: false } } : {}),
       ...(packMode === "1"

@@ -2276,7 +2276,7 @@
   "ae659281075cedc6": "Nenhum computador conectado",
   "3ad17519c118edf8": "Ligue-o novamente ou conecte outro computador.",
   "1fa714c0c7855545": "Seus agentes rodam no seu computador.",
-  "5ba39b13f1bfe4f5": "Seus agentes rodam no seu computador. Inicie o T3 Code nele primeiro.",
+  "9bfcf4c3a95fbe22": "Your agents run on your computer. Start Aether there first.",
   "0e2f68b7c6915c72": "Abrir Ambientes",
   "6b4bbecf3df324fa": "Tentar entrar novamente",
   "83be7aade7ff6360": "Conectado",
@@ -3526,6 +3526,9 @@
   "984c25ffcae69300": "Adicionar backend",
   "08570ee0982df89d": "Pareando...",
   "3bbae7c96b6cbfc3": "Abrir app",
+  "59d091a1230a7fff": "Continue with another provider",
+  "7d2c983cb75be1dc": "Inspect handoff context",
+  "ccaa93606263729c": "Fallback priorities",
   "49cc06e79f21f85a": "{seconds}s",
   "8603d41c52392f1d": "{minutes}min {seconds}s",
   "f2a955905704b91d": "{hours}h {minutes}min",
@@ -6510,7 +6513,7 @@
   "a0fd24f965eb070b": "Não foi possível importar o histórico de threads.",
   "a506c135c2183ac3": "{count, plural, one {{count} pasta} other {{count} pastas}}",
   "efc48b9736a534bc": "agora",
-  "edf393ff951b533a": "Boas-vindas ao T3 Code",
+  "bdd992caf1ea7691": "Welcome to Aether",
   "3cc77f9daa7eeafd": [
     "Configurando",
     " ",
@@ -6527,16 +6530,7 @@
   ],
   "216ab7514aea1d61": "Começar sem agente",
   "501ce2d99da8bfd1": "Configure um agente para começar.",
-  "b089e0792d542bed": [
-    "O T3 Code coleta dados de uso do produto pseudonimizados para melhorar o app. Para recusar, consulte a",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "política de privacidade"
-    },
-    "."
-  ],
+  "44cb5bc94474fee1": "Aether sends no usage analytics unless you opt in.",
   "b33f35083757b42c": [
     "Consulte a",
     " ",

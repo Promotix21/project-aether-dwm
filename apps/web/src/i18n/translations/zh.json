@@ -2280,7 +2280,7 @@
   "ae659281075cedc6": "尚未连接电脑",
   "3ad17519c118edf8": "重新启用此电脑，或连接另一台电脑。",
   "1fa714c0c7855545": "智能体在你的电脑上运行。",
-  "5ba39b13f1bfe4f5": "智能体在你的电脑上运行。请先在电脑上启动 T3 Code。",
+  "9bfcf4c3a95fbe22": "Your agents run on your computer. Start Aether there first.",
   "0e2f68b7c6915c72": "打开环境设置",
   "6b4bbecf3df324fa": "重试登录",
   "83be7aade7ff6360": "已登录",
@@ -3530,6 +3530,9 @@
   "984c25ffcae69300": "添加后端",
   "08570ee0982df89d": "正在配对…",
   "3bbae7c96b6cbfc3": "打开应用",
+  "59d091a1230a7fff": "Continue with another provider",
+  "7d2c983cb75be1dc": "Inspect handoff context",
+  "ccaa93606263729c": "Fallback priorities",
   "49cc06e79f21f85a": "{seconds} 秒",
   "8603d41c52392f1d": "{minutes} 分 {seconds} 秒",
   "f2a955905704b91d": "{hours} 小时 {minutes} 分钟",
@@ -6516,7 +6519,7 @@
   "a0fd24f965eb070b": "无法导入会话历史。",
   "a506c135c2183ac3": "{count, plural, other {{count} 个文件夹}}",
   "efc48b9736a534bc": "刚刚",
-  "edf393ff951b533a": "欢迎使用 T3 Code",
+  "bdd992caf1ea7691": "Welcome to Aether",
   "3cc77f9daa7eeafd": [
     "正在设置",
     " ",
@@ -6533,16 +6536,7 @@
   ],
   "216ab7514aea1d61": "不使用智能体直接开始",
   "501ce2d99da8bfd1": "设置一个智能体即可开始。",
-  "b089e0792d542bed": [
-    "T3 Code 会收集假名化产品使用数据以改进应用。如需退出，请参阅",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "隐私政策"
-    },
-    "。"
-  ],
+  "44cb5bc94474fee1": "Aether sends no usage analytics unless you opt in.",
   "b33f35083757b42c": [
     "请参阅",
     " ",

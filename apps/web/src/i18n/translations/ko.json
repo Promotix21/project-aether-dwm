@@ -2275,7 +2275,7 @@
   "ae659281075cedc6": "연결된 컴퓨터 없음",
   "3ad17519c118edf8": "다시 켜거나 다른 컴퓨터를 연결하세요.",
   "1fa714c0c7855545": "에이전트는 내 컴퓨터에서 실행됩니다.",
-  "5ba39b13f1bfe4f5": "에이전트는 내 컴퓨터에서 실행됩니다. 먼저 그 컴퓨터에서 T3 Code를 시작하세요.",
+  "9bfcf4c3a95fbe22": "Your agents run on your computer. Start Aether there first.",
   "0e2f68b7c6915c72": "환경 열기",
   "6b4bbecf3df324fa": "로그인 다시 시도",
   "83be7aade7ff6360": "로그인됨",
@@ -3525,6 +3525,9 @@
   "984c25ffcae69300": "백엔드 추가",
   "08570ee0982df89d": "페어링하는 중...",
   "3bbae7c96b6cbfc3": "앱 열기",
+  "59d091a1230a7fff": "Continue with another provider",
+  "7d2c983cb75be1dc": "Inspect handoff context",
+  "ccaa93606263729c": "Fallback priorities",
   "49cc06e79f21f85a": "{seconds}초",
   "8603d41c52392f1d": "{minutes}분 {seconds}초",
   "f2a955905704b91d": "{hours}시간 {minutes}분",
@@ -6489,7 +6492,7 @@
   "a0fd24f965eb070b": "스레드 기록을 가져올 수 없습니다.",
   "a506c135c2183ac3": "{count, plural, other {폴더 {count}개}}",
   "efc48b9736a534bc": "지금",
-  "edf393ff951b533a": "T3 Code에 오신 것을 환영합니다",
+  "bdd992caf1ea7691": "Welcome to Aether",
   "3cc77f9daa7eeafd": [
     {
       "t": "span",
@@ -6504,16 +6507,7 @@
   ],
   "216ab7514aea1d61": "에이전트 없이 시작",
   "501ce2d99da8bfd1": "시작하려면 에이전트를 하나 설정하세요.",
-  "b089e0792d542bed": [
-    "T3 Code는 앱 개선을 위해 가명 처리된 제품 사용 데이터를 수집합니다. 거부하려면",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "개인정보처리방침"
-    },
-    "을 확인하세요."
-  ],
+  "44cb5bc94474fee1": "Aether sends no usage analytics unless you opt in.",
   "b33f35083757b42c": [
     {
       "t": "a",
