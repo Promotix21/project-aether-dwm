@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, NonNegativeInt, ProjectId } from "./baseSchemas.ts";
+import { ProviderOptionSelections } from "./model.ts";
 
 export const AetherMemoryCategory = Schema.Literals([
   "requirement",
@@ -472,7 +473,11 @@ export const AetherProjectFallback = Schema.Struct({
       mode: Schema.Literals(["wait", "ask", "auto"]),
       freeModelsOnly: Schema.Boolean,
       chain: Schema.Array(
-        Schema.Struct({ instanceId: Schema.String, model: Schema.optional(Schema.String) }),
+        Schema.Struct({
+          instanceId: Schema.String,
+          model: Schema.optional(Schema.String),
+          options: Schema.optional(ProviderOptionSelections),
+        }),
       ),
     }),
   ),

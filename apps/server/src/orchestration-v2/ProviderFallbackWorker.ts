@@ -88,7 +88,11 @@ export function fallbackCommands(input: {
       type: "provider.switch",
       commandId: CommandId.make(`provider-fallback-switch:${key}`),
       threadId: input.threadId,
-      modelSelection: { instanceId: input.target.instanceId, model: input.target.model } as never,
+      modelSelection: {
+        instanceId: input.target.instanceId,
+        model: input.target.model,
+        ...(input.target.options ? { options: input.target.options } : {}),
+      } as never,
     },
     {
       type: "message.dispatch",
@@ -130,7 +134,15 @@ export const layer = Layer.effectDiscard(
             mode: override.mode,
             freeModelsOnly: override.freeModelsOnly,
             chain: override.chain.flatMap((target) =>
-              target.model ? [{ instanceId: target.instanceId, model: target.model }] : [],
+              target.model
+                ? [
+                    {
+                      instanceId: target.instanceId,
+                      model: target.model,
+                      ...(target.options ? { options: target.options } : {}),
+                    },
+                  ]
+                : [],
             ),
           }
         : global;

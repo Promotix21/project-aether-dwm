@@ -1,10 +1,13 @@
-import type {
-  OrchestrationV2ProviderFailureClass,
-  ProviderFallbackSettings,
-  ProviderFallbackTarget,
-  ServerProvider,
-  ServerProviderModelBilling,
+import {
+  modelBilling,
+  type OrchestrationV2ProviderFailureClass,
+  type ProviderFallbackSettings,
+  type ProviderFallbackTarget,
+  type ServerProvider,
+  type ServerProviderModelBilling,
 } from "@t3tools/contracts";
+
+export { modelBilling };
 
 export type FallbackTrigger = "usage_limit" | "provider_unavailable";
 
@@ -48,31 +51,6 @@ export function fallbackTrigger(input: {
     return "provider_unavailable";
   }
   return null;
-}
-
-const SUBSCRIPTION_AUTH =
-  /subscription|chatgpt|claude (pro|max|team|enterprise)|google (ai|account)|oauth-personal/i;
-const USAGE_AUTH = /api[ -]?key|vertex|console|agent-platform|enterprise api/i;
-
-/**
- * A model's billing. The adapter's own classification wins, including `unknown`; otherwise a signed-in plan
- * marks the instance's models as subscription-covered. Anything unproven is `unknown`.
- */
-export function modelBilling(
-  provider: Pick<ServerProvider, "auth" | "models">,
-  slug: string,
-): ServerProviderModelBilling {
-  const model = provider.models.find(
-    (candidate) => candidate.slug === slug || candidate.aliases?.includes(slug),
-  );
-  if (model?.billing !== undefined) return model.billing;
-  if (provider.auth.endpoint !== undefined) return "unknown";
-  const auth = `${provider.auth.type ?? ""} ${provider.auth.label ?? ""}`;
-  if (USAGE_AUTH.test(auth)) return "usage";
-  if (provider.auth.status === "authenticated" && SUBSCRIPTION_AUTH.test(auth)) {
-    return "subscription";
-  }
-  return "unknown";
 }
 
 const defaultModel = (provider: ServerProvider) =>

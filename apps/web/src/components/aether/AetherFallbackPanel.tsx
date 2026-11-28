@@ -1,4 +1,10 @@
-import type { EnvironmentId, ProviderFallbackSettings, ServerProvider } from "@t3tools/contracts";
+import {
+  modelBilling,
+  type EnvironmentId,
+  type ProviderFallbackSettings,
+  type ServerProvider,
+} from "@t3tools/contracts";
+import { isReasoningSelect } from "@t3tools/client-runtime/model-traits";
 import { T, useGT } from "gt-react";
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
@@ -34,9 +40,26 @@ function FallbackPolicyEditor(props: {
     useEnvironmentProviders().get(props.environmentId) ?? [];
   const [adding, setAdding] = useState("");
   const policy = props.value;
+  const providerOf = (instanceId: string) => providers.find((p) => p.instanceId === instanceId);
+  // Same classification automatic fallback uses, so the badge matches what it will pick.
+  const billingOf = (instanceId: string, slug: string) => {
+    const provider = providerOf(instanceId);
+    return provider ? modelBilling(provider, slug) : "unknown";
+  };
   const modelOf = (instanceId: string, slug: string) =>
-    providers.find((p) => p.instanceId === instanceId)?.models.find((m) => m.slug === slug);
+    providerOf(instanceId)?.models.find((m) => m.slug === slug || m.aliases?.includes(slug));
   const set = (patch: Partial<Policy>) => props.onChange({ ...policy, ...patch });
+  // An empty value drops the selection, so the switch uses the provider's default effort.
+  const setEffort = (index: number, optionId: string, value: string) =>
+    set({
+      chain: policy.chain.map((target, i) => {
+        if (i !== index) return target;
+        const kept = (target.options ?? []).filter((option) => option.id !== optionId);
+        const options = value ? [...kept, { id: optionId, value }] : kept;
+        const { options: _previous, ...rest } = target;
+        return options.length > 0 ? { ...rest, options } : rest;
+      }),
+    });
   const move = (index: number, delta: number) => {
     const chain = [...policy.chain];
     const [entry] = chain.splice(index, 1);
@@ -48,7 +71,7 @@ function FallbackPolicyEditor(props: {
       ? provider.models.map((model) => ({
           key: `${provider.instanceId}|${model.slug}`,
           label: `${provider.displayName ?? provider.instanceId} · ${model.name}`,
-          billing: model.billing ?? "unknown",
+          billing: modelBilling(provider, model.slug),
         }))
       : [],
   );
@@ -116,8 +139,18 @@ function FallbackPolicyEditor(props: {
         </h4>
         <ol className="flex flex-col gap-1.5">
           {policy.chain.map((target, index) => {
+            const billing = billingOf(target.instanceId, target.model);
             const model = modelOf(target.instanceId, target.model);
-            const billing = model?.billing ?? "unknown";
+            const effort = model?.capabilities?.optionDescriptors?.find(isReasoningSelect);
+            // Prompt-injected values (such as ultrathink) only work from the composer.
+            const choices =
+              effort?.options.filter(
+                (choice) => !effort.promptInjectedValues?.includes(choice.id),
+              ) ?? [];
+            const selected = effort
+              ? target.options?.find((option) => option.id === effort.id)?.value
+              : undefined;
+            const defaultChoice = choices.find((choice) => choice.isDefault);
             const blocked = policy.freeModelsOnly && billing !== "free" && billing !== "local";
             return (
               <li
@@ -126,8 +159,31 @@ function FallbackPolicyEditor(props: {
               >
                 <span className="w-5 text-xs text-muted-foreground tabular-nums">{index + 1}</span>
                 <span className="min-w-0 flex-1 truncate">
-                  {target.instanceId} · <span className="font-mono text-xs">{target.model}</span>
+                  {providerOf(target.instanceId)?.displayName ?? target.instanceId} ·{" "}
+                  <span className="font-mono text-xs">{target.model}</span>
                 </span>
+                {effort && choices.length > 0 ? (
+                  <select
+                    aria-label={gt("Reasoning effort")}
+                    className="h-7 rounded-md border border-input bg-background px-1.5 text-xs"
+                    value={typeof selected === "string" ? selected : ""}
+                    onChange={(event) => setEffort(index, effort.id, event.target.value)}
+                  >
+                    <option value="">
+                      {defaultChoice
+                        ? gt("Default ({label})", { label: defaultChoice.label })
+                        : gt("Provider default")}
+                    </option>
+                    {choices.map((choice) => (
+                      <option key={choice.id} value={choice.id}>
+                        {choice.label}
+                      </option>
+                    ))}
+                    {typeof selected === "string" && !choices.some((c) => c.id === selected) ? (
+                      <option value={selected}>{selected}</option>
+                    ) : null}
+                  </select>
+                ) : null}
                 <Badge variant={BILLING_VARIANT[billing]}>{billing}</Badge>
                 {blocked ? (
                   <span className="text-xs text-warning-foreground">

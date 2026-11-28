@@ -1450,6 +1450,8 @@ export type ProviderFallbackMode = typeof ProviderFallbackMode.Type;
 export const ProviderFallbackTarget = Schema.Struct({
   instanceId: TrimmedNonEmptyString,
   model: TrimmedNonEmptyString,
+  /** Model options to switch with, such as reasoning effort. Absent uses the provider default. */
+  options: Schema.optionalKey(ProviderOptionSelections),
 });
 export type ProviderFallbackTarget = typeof ProviderFallbackTarget.Type;
 

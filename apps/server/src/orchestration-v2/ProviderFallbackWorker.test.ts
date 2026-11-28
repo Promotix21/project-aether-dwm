@@ -1,4 +1,9 @@
-import type { OrchestrationV2ThreadProjection, ThreadId } from "@t3tools/contracts";
+import {
+  ProviderFallbackSettings,
+  type OrchestrationV2ThreadProjection,
+  type ThreadId,
+} from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
 import { fallbackCommands, fallbackEpisode } from "./ProviderFallbackWorker.ts";
@@ -93,5 +98,51 @@ describe("fallbackCommands", () => {
       switchCommand,
       continueCommand,
     ]);
+  });
+
+  it("switches with the entry's reasoning effort, and with none when the entry has none", () => {
+    const episode = fallbackEpisode(
+      projection([run(7, "codex", "failed")], [failure(7, "usage_limit")]),
+    )!;
+    const threadId = "thread-1" as ThreadId;
+    const withEffort = {
+      instanceId: "claudeAgent",
+      model: "claude-sonnet-5-5",
+      options: [{ id: "effort", value: "medium" }],
+    };
+    const [switched] = fallbackCommands({
+      threadId,
+      episode,
+      target: withEffort,
+      reason: "usage_limit",
+    });
+    expect((switched as { modelSelection: unknown }).modelSelection).toEqual(withEffort);
+    const [plain] = fallbackCommands({
+      threadId,
+      episode,
+      target: { instanceId: "opencode", model: "opencode/beam-free" },
+      reason: "usage_limit",
+    });
+    expect((plain as { modelSelection: object }).modelSelection).not.toHaveProperty("options");
+  });
+});
+
+describe("ProviderFallbackSettings", () => {
+  it("decodes chains saved before per-entry effort existed, and entries that carry one", () => {
+    const decode = Schema.decodeUnknownSync(ProviderFallbackSettings);
+    expect(
+      decode({ mode: "auto", chain: [{ instanceId: "codex", model: "gpt-6-astra" }] }).chain,
+    ).toEqual([{ instanceId: "codex", model: "gpt-6-astra" }]);
+    expect(
+      decode({
+        chain: [
+          {
+            instanceId: "codex",
+            model: "gpt-6-astra",
+            options: [{ id: "reasoningEffort", value: "high" }],
+          },
+        ],
+      }).chain[0]?.options,
+    ).toEqual([{ id: "reasoningEffort", value: "high" }]);
   });
 });
