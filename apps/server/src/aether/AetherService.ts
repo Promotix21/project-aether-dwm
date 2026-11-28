@@ -37,6 +37,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Option from "effect/Option";
 
 import { ServerConfig } from "../config.ts";
@@ -95,6 +96,7 @@ const attemptAsync = <A>(body: () => Promise<A>) =>
 const DEFAULT_CONTEXT_BUDGET = 6_000;
 
 const defaultHome = defaultHistoryHome().home;
+const HOME_VARIABLES = new Set(["HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "XDG_DATA_HOME"]);
 
 /** Account homes configured on provider instances: an instance `HOME`, or a driver's config dir. */
 export const instanceHistoryHomes = (
@@ -139,16 +141,43 @@ const make = Effect.gen(function* () {
   const config = yield* ServerConfig;
   const projects = yield* ProjectService.ProjectService;
   const settings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+  const secrets = yield* Effect.serviceOption(SecretResolver.SecretResolver);
+  type Instances = Parameters<typeof instanceHistoryHomes>[0];
+  // The settings UI stores new variables as secrets by default; read back only the home/path ones.
+  const resolveHomeVariables = Effect.fn("AetherService.resolveHomeVariables")(function* (
+    instances: Instances,
+  ) {
+    if (Option.isNone(secrets)) return instances;
+    const isStoredHome = (v: { readonly name: string; readonly value?: unknown }) =>
+      HOME_VARIABLES.has(v.name) && typeof v.value === "object" && v.value !== null;
+    const references = Object.values(instances).flatMap((instance) =>
+      (instance.environment ?? []).filter(isStoredHome).map((v) => v.value),
+    );
+    if (references.length === 0) return instances;
+    const values = yield* secrets.value.read(
+      references as Parameters<typeof secrets.value.read>[0],
+    );
+    let next = 0;
+    return Object.fromEntries(
+      Object.entries(instances).map(([id, instance]) => [
+        id,
+        {
+          ...instance,
+          environment: (instance.environment ?? []).map((v) =>
+            isStoredHome(v) ? { ...v, value: values[next++] ?? "" } : v,
+          ),
+        },
+      ]),
+    ) as Instances;
+  });
   // Provider instances may run under another account home (profile switchers, CODEX_HOME, CLAUDE_CONFIG_DIR);
   // their past sessions live there, so index those homes too.
   const historyHomes = Option.match(settings, {
     onNone: () => Effect.succeed([defaultHistoryHome()]),
     onSome: (service) =>
       service.getSettings.pipe(
-        Effect.map((current) => [
-          defaultHistoryHome(),
-          ...instanceHistoryHomes(current.providerInstances ?? {}),
-        ]),
+        Effect.flatMap((current) => resolveHomeVariables(current.providerInstances ?? {})),
+        Effect.map((instances) => [defaultHistoryHome(), ...instanceHistoryHomes(instances)]),
         Effect.orElseSucceed(() => [defaultHistoryHome()]),
       ),
   });
