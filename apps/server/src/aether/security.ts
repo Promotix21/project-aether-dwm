@@ -33,6 +33,8 @@ export interface RawFinding {
   readonly line: number | null;
   readonly evidence: string;
   readonly remediation: string;
+  /** Identity shared across scanners (e.g. an advisory ID), so two tools reporting one issue store one finding. */
+  readonly dedupeKey?: string | undefined;
 }
 
 export interface ScanOutcome {
@@ -254,7 +256,13 @@ const gitleaks: ScannerAdapter = {
         component: null,
         file: String(entry.File ?? "") || null,
         line: typeof entry.StartLine === "number" ? entry.StartLine : null,
-        evidence: redact(String(entry.Match ?? "")).slice(0, 240),
+        evidence: [
+          entry.Commit ? `commit ${String(entry.Commit).slice(0, 10)}` : "",
+          redact(String(entry.Match ?? "")).slice(0, 200),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        dedupeKey: `secret:${String(entry.RuleID)}:${String(entry.File)}:${String(entry.StartLine)}:${String(entry.Commit ?? "")}`,
         remediation:
           "Rotate the credential first, then remove it from history (git filter-repo) and record the remediation (SC-25).",
       }));
@@ -269,6 +277,13 @@ const gitleaks: ScannerAdapter = {
   },
 };
 
+const advisoryKey = (pkg: string, ...texts: ReadonlyArray<string | undefined>) => {
+  const id = texts
+    .join(" ")
+    .match(/\b(GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}|CVE-\d{4}-\d{4,})\b/i)?.[0];
+  return id ? `advisory:${pkg.replace(/@[^@/]+$/, "")}:${id.toUpperCase()}` : undefined;
+};
+
 const dependencyFinding = (input: {
   pkg: string;
   title: string;
@@ -279,6 +294,7 @@ const dependencyFinding = (input: {
   tool: string;
   fix?: string | undefined;
 }): RawFinding => ({
+  dedupeKey: advisoryKey(input.pkg, input.url, input.title),
   rule: `${input.tool}:${input.pkg}:${input.title}`,
   controlId: "SC-21",
   title: `${input.pkg}: ${input.title}`,
@@ -495,6 +511,22 @@ const osvScanner: ScannerAdapter = {
   },
 };
 
+// Semgrep hides matched lines ("requires login") for logged-out users, so read them from the working tree.
+const sourceLines = (root: string, file: string, start: number, end: number, reported: string) => {
+  if (reported && reported !== "requires login") return redact(reported).slice(0, 240);
+  if (!file || !Number.isFinite(start) || start < 1) return reported;
+  const lines = readText(root, file)?.split("\n") ?? [];
+  const last = Math.min(Number.isFinite(end) ? end : start, start + 3);
+  return (
+    redact(
+      lines
+        .slice(start - 1, last)
+        .join("\n")
+        .trim(),
+    ).slice(0, 240) || reported
+  );
+};
+
 const semgrep: ScannerAdapter = {
   id: "semgrep",
   name: "Semgrep (static analysis)",
@@ -533,7 +565,13 @@ const semgrep: ScannerAdapter = {
           component: null,
           file: String(entry.path ?? "") || null,
           line: Number((entry.start as Record<string, unknown> | undefined)?.line) || null,
-          evidence: redact(String(extra.lines ?? "")).slice(0, 240),
+          evidence: sourceLines(
+            root,
+            String(entry.path ?? ""),
+            Number((entry.start as Record<string, unknown> | undefined)?.line),
+            Number((entry.end as Record<string, unknown> | undefined)?.line),
+            String(extra.lines ?? ""),
+          ),
           remediation:
             "Review the flagged code; fix it or mark the finding a false positive with a reason.",
         };
@@ -678,7 +716,9 @@ export const runScans = async (
       );
       const seen = new Set<string>();
       for (const finding of outcome.findings) {
-        const fingerprint = hash(scanner.id, finding.rule, finding.file ?? "", finding.evidence);
+        const fingerprint = finding.dedupeKey
+          ? hash(finding.dedupeKey)
+          : hash(scanner.id, finding.rule, finding.file ?? "", finding.evidence);
         if (seen.has(fingerprint)) continue;
         seen.add(fingerprint);
         const now = nowIso();
@@ -687,6 +727,7 @@ export const runScans = async (
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, NULL, ?, ?)
            ON CONFLICT (project_id, fingerprint) DO UPDATE SET last_seen_at = excluded.last_seen_at, revision = excluded.revision, line = excluded.line,
              severity = excluded.severity,
+             source = CASE WHEN (',' || findings.source || ',') LIKE ('%,' || excluded.source || ',%') THEN findings.source ELSE findings.source || ',' || excluded.source END,
              status = CASE WHEN findings.status IN ('remediated', 'verified') THEN 'open' ELSE findings.status END`,
         ).run(
           newId("find"),
@@ -712,11 +753,20 @@ export const runScans = async (
       if (outcome.status === "clean" || outcome.status === "findings") {
         const stale = db
           .prepare(
-            "SELECT id, fingerprint FROM findings WHERE project_id = ? AND source = ? AND status = 'open'",
+            "SELECT id, fingerprint, source FROM findings WHERE project_id = ? AND (',' || source || ',') LIKE ? AND status = 'open'",
           )
-          .all(projectId, scanner.id) as unknown as Array<{ id: string; fingerprint: string }>;
+          .all(projectId, `%,${scanner.id},%`) as unknown as Array<{
+          id: string;
+          fingerprint: string;
+          source: string;
+        }>;
         for (const row of stale) {
-          if (!seen.has(row.fingerprint))
+          if (seen.has(row.fingerprint)) continue;
+          const others = row.source.split(",").filter((source) => source !== scanner.id);
+          // Another scanner still vouches for this finding; only drop this scanner from its sources.
+          if (others.length > 0)
+            db.prepare("UPDATE findings SET source = ? WHERE id = ?").run(others.join(","), row.id);
+          else
             db.prepare(
               "UPDATE findings SET status = 'remediated', note = ?, last_seen_at = ? WHERE id = ?",
             ).run(
