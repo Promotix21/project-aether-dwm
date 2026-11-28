@@ -272,6 +272,7 @@ import * as PullRequestService from "./pullRequest/PullRequestService.ts";
 import * as IssueService from "./issue/IssueService.ts";
 import * as ThreadIssueService from "./orchestration-v2/ThreadIssueService.ts";
 import * as IssueTrackerConnections from "./issue/IssueTrackerConnections.ts";
+import * as AetherService from "./aether/AetherService.ts";
 import * as PullRequestReviewGuideService from "./pullRequest/PullRequestReviewGuideService.ts";
 import { listLinkedPullRequestThreads } from "./pullRequest/linkedThreads.ts";
 import { pullRequestSyncKey } from "./pullRequest/pullRequestSyncKey.ts";
@@ -1522,6 +1523,7 @@ export const layerWsRpc = (
       const issues = yield* IssueService.IssueService;
       const threadIssues = yield* ThreadIssueService.ThreadIssueService;
       const issueTrackers = yield* IssueTrackerConnections.IssueTrackerConnections;
+      const aether = yield* AetherService.AetherService;
       const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
       const pullRequestSync = yield* PullRequestSyncReactor.PullRequestSyncReactor;
       const deviceService = yield* DeviceService.DeviceService;
@@ -2970,6 +2972,30 @@ export const layerWsRpc = (
           withPullRequestViewer(input, pullRequests.checks(input)),
         [WS_METHODS.pullRequestsActivity]: (input) =>
           withPullRequestViewer(input, openedPullRequestRead(pullRequests.activity(input))),
+        [WS_METHODS.aetherOverview]: (input) => aether.overview(input.projectId),
+        [WS_METHODS.aetherBrainOnboard]: (input) => aether.onboard(input.projectId),
+        [WS_METHODS.aetherBrainList]: (input) => aether.listMemories(input),
+        [WS_METHODS.aetherBrainUpsert]: (input) => aether.upsertMemory(input),
+        [WS_METHODS.aetherBrainAction]: (input) => aether.memoryAction(input),
+        [WS_METHODS.aetherBrainRetrieve]: (input) => aether.retrieve(input),
+        [WS_METHODS.aetherHistoryIndex]: (input) => aether.indexHistory(input.projectId),
+        [WS_METHODS.aetherHistorySearch]: (input) => aether.searchHistory(input),
+        [WS_METHODS.aetherHistorySession]: (input) =>
+          aether.readHistory(input.projectId, input.key),
+        [WS_METHODS.aetherHistoryRecover]: (input) =>
+          aether.recoverHistory(input.projectId, input.key),
+        [WS_METHODS.aetherGraphGet]: (input) => aether.graph(input),
+        [WS_METHODS.aetherSkillsList]: (input) => aether.listSkills(input.projectId),
+        [WS_METHODS.aetherSkillsRead]: (input) => aether.readSkill(input.projectId, input.id),
+        [WS_METHODS.aetherSkillsUpdate]: (input) => aether.updateSkill(input),
+        [WS_METHODS.aetherSkillsActivate]: (input) =>
+          aether.activateSkills(input.projectId, input.task, input.files),
+        [WS_METHODS.aetherSecurityOverview]: (input) => aether.securityOverview(input.projectId),
+        [WS_METHODS.aetherSecurityScan]: (input) => aether.scan(input),
+        [WS_METHODS.aetherSecurityUpdateFinding]: (input) => aether.updateFinding(input),
+        [WS_METHODS.aetherSecurityUpdateControl]: (input) => aether.updateControl(input),
+        [WS_METHODS.aetherFallbackGet]: (input) => aether.getFallback(input.projectId),
+        [WS_METHODS.aetherFallbackSet]: (input) => aether.setFallback(input),
         [WS_METHODS.pullRequestsReviewGuide]: (input) =>
           withPullRequestViewer(input, reviewGuides.get(input)),
         [WS_METHODS.pullRequestsGenerateReviewGuide]: (input) =>
@@ -3829,6 +3855,7 @@ export const layer = Layer.unwrap(
     const issues = yield* IssueService.IssueService;
     const threadIssues = yield* ThreadIssueService.ThreadIssueService;
     const issueTrackers = yield* IssueTrackerConnections.IssueTrackerConnections;
+    const aetherService = yield* AetherService.AetherService;
     const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
     const peerLinks = yield* PeerLinks.PeerLinks;
     const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
@@ -3938,6 +3965,7 @@ export const layer = Layer.unwrap(
                   reviewGuides,
                 ),
               ),
+              Layer.provide(Layer.succeed(AetherService.AetherService, aetherService)),
               Layer.provide(Layer.succeed(PeerLinks.PeerLinks, peerLinks)),
               Layer.provide(Layer.succeed(PeerLinkRequests.PeerLinkRequests, peerLinkRequests)),
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
