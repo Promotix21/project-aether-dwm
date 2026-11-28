@@ -73,6 +73,9 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
       .filter((handoff) => handoff.history === undefined)
       .map((handoff) => handoff.summaryText)
       .join("\n\n");
+    const workspaceVerification =
+      "Before modifying files or running project scripts, inspect the current workspace. For a Git repository, check the branch, commit, and uncommitted changes. Reconcile the transferred history with that evidence and the user's current instructions.";
+    coverage = `${workspaceVerification}\n\n${coverage}`;
     const fullCoverage =
       oldContext && historyCost([], `${coverage}\n${oldContext}`) + 512 <= budget
         ? `${coverage}\n${oldContext}`

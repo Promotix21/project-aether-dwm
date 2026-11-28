@@ -448,7 +448,7 @@ describe("handoff delivery", () => {
   it.effect.each([
     { native: true, label: "injected" },
     { native: false, label: "inline" },
-  ])("records omitted recovery coverage separately from $label text", ({ native }) =>
+  ])("includes workspace verification and records omitted $label history", ({ native }) =>
     Effect.gen(function* () {
       const omittedBeforeDelivery = TurnItemId.make("item:omitted-during-preparation");
       const oversized = message("item:oversized", "user", "x".repeat(20_000));
@@ -467,6 +467,7 @@ describe("handoff delivery", () => {
         budget: 16_000,
         alreadyDeliveredItemIds: new Set(),
         inject: (value) => {
+          assert.include(value.context, "check the branch, commit, and uncommitted changes");
           assert.include(value.context, "omitted 2 items");
           assert.notInclude(
             value.messages.map((item) => item.itemId),
@@ -479,6 +480,9 @@ describe("handoff delivery", () => {
             durable = value;
           }),
       });
+      if (!native) {
+        assert.include(result.context, "check the branch, commit, and uncommitted changes");
+      }
       assert.equal(durable.delivery?.status, native ? "injected" : "pending");
       yield* result.delivered;
       assert.equal(durable.delivery?.status, native ? "injected" : "inline");
