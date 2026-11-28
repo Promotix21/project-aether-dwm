@@ -1,6 +1,6 @@
 # Aether development handoff
 
-Branch `aether/main`. Run `git log -1 --oneline` for the head. The rollback tag `aether/upstream-baseline` is pinned to `38aaacd480fe4dba82d71fa7fe565cce15a7858f`, and `upstream` points to the original T3 Code repository. Results: [test report](TEST_REPORT.md), [providers](PROVIDER_CAPABILITIES.md), [feature matrix](FEATURE_MATRIX.md).
+Branch `aether/main`. Run `git log -1 --oneline` for the head. The rollback tag `aether/upstream-baseline` is pinned to `38aaacd480fe4dba82d71fa7fe565cce15a7858f`, and `upstream` points to the original T3 Code repository. Requirements: [product spec](PRODUCT_SPEC.md) and [security controls](SECURITY_CONTROLS.md). Status: [development status](DEVELOPMENT_STATUS.md). Results: [test report](TEST_REPORT.md), [providers](PROVIDER_CAPABILITIES.md), [feature matrix](FEATURE_MATRIX.md).
 
 ## State at milestone 02
 
@@ -9,6 +9,10 @@ Branch `aether/main`. Run `git log -1 --oneline` for the head. The rollback tag 
 - **`t3 thread switch <thread> --provider <id> --model <slug>`** exposes the existing `provider.switch` path to the terminal.
 - **Disk safeguard.** Run `corepack pnpm run aether:guard:disk` (plus `--profile light|heavy|install`). The `aether:install`, `aether:build:desktop` and `aether:test:server` wrappers refuse to run when space is short and never delete anything.
 - Logins are per `HOME`. On this machine Claude is logged in under the profile-switched home, while Gemini's OAuth is in the real home. Launch Aether from the right home, or set per-instance `homePath` or `environment`.
+
+## Durable evidence
+
+Sanitized evidence lives outside the repo at `/data/projects/aether-evidence/`: `milestone-01-foundation/` (build, test and launch logs, screenshots) and `milestone-02-continuity/` (handoff records, per-turn results, the disposable fixture repository with its git history, and the protocol probe scripts). Emails, user IDs and tokens are redacted.
 
 ## Resume development
 
