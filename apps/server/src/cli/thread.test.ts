@@ -868,3 +868,87 @@ it.live("resolves a path inside a git worktree of the project's repository to th
     assert.deepStrictEqual(yield* resolveFrom([sample], path.join(worktree, "pkg")), sample);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
+
+it.effect("switch moves the thread to the named provider through the configure tool", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-thread-switch-" });
+    yield* persistServerRuntimeState({
+      path: path.join(baseDir, "userdata", "server-runtime.json"),
+      state: yield* makePersistedServerRuntimeState({
+        config: { host: "127.0.0.1", devUrl: undefined },
+        port: 3_773,
+      }),
+    });
+    const calls: Array<{ tool: string; args: unknown }> = [];
+    using _session = vi.spyOn(McpBridge, "mcpToolSession").mockReturnValue(
+      Effect.succeed({
+        call: (tool, args) => {
+          calls.push({ tool, args });
+          return tool === "t3_thread_configure"
+            ? Effect.succeed({ structuredContent: { sequence: 7 } })
+            : Effect.die(`unexpected ${tool} call`);
+        },
+      }),
+    );
+
+    yield* Command.runWith(threadCommand, { version: "0.0.0" })([
+      "switch",
+      threadId,
+      "--provider",
+      "claudeAgent",
+      "--model",
+      "claude-haiku-5-5",
+      "--option",
+      "effort=low",
+      "--json",
+      "--base-dir",
+      baseDir,
+    ]);
+
+    const modelSelection = {
+      instanceId: "claudeAgent",
+      model: "claude-haiku-5-5",
+      options: [{ id: "effort", value: "low" }],
+    };
+    assert.deepStrictEqual(calls, [
+      { tool: "t3_thread_configure", args: { threadId, modelSelection } },
+    ]);
+    assert.strictEqual(
+      (yield* TestConsole.logLines).at(-1),
+      JSON.stringify({ threadId, modelSelection, sequence: 7 }),
+    );
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      Layer.mergeAll(
+        NodeServices.layer,
+        NodeCrypto.layer,
+        NetService.layer,
+        ConfigProvider.layer(ConfigProvider.fromEnv({ env: { T3CODE_PORT: "3773" } })),
+      ),
+    ),
+  ),
+);
+
+it.effect("switch rejects a malformed --option before reaching the server", () =>
+  Effect.gen(function* () {
+    const error = yield* Command.runWith(threadCommand, { version: "0.0.0" })([
+      "switch",
+      threadId,
+      "--provider",
+      "codex",
+      "--model",
+      "gpt-6-luna",
+      "--option",
+      "reasoningEffort",
+    ]).pipe(Effect.flip);
+
+    assert.strictEqual(error.message, "--option 'reasoningEffort' is not id=value.");
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer, TestConsole.layer),
+    ),
+  ),
+);

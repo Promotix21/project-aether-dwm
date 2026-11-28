@@ -1,23 +1,32 @@
 # Aether development handoff
 
-The current milestone is the locally runnable Aether desktop foundation. The branch is `aether/main`. Run `git log -1 --oneline` for the committed checkout's current head. The rollback tag `aether/upstream-baseline` is pinned to `38aaacd480fe4dba82d71fa7fe565cce15a7858f` and `upstream` points to the original T3 Code repository.
+Branch `aether/main`. Run `git log -1 --oneline` for the head. The rollback tag `aether/upstream-baseline` is pinned to `38aaacd480fe4dba82d71fa7fe565cce15a7858f`, and `upstream` points to the original T3 Code repository. Results: [test report](TEST_REPORT.md), [providers](PROVIDER_CAPABILITIES.md), [feature matrix](FEATURE_MATRIX.md).
 
-The locked install, upstream desktop build, upstream web and desktop launch, and branded Aether launch were verified on Linux. Aether now owns its native title, window identity, protocol, browser icon, profile and default state directory. It avoids copying the upstream Chromium profile or automatically installing the upstream CLI on first launch. Upstream provider, persistence and event contracts remain in use. See [test results](TEST_REPORT.md), [capabilities](PROVIDER_CAPABILITIES.md) and [feature matrix](FEATURE_MATRIX.md).
+## State at milestone 02
+
+- **Codex connectivity is resolved.** Aether reports Codex ready and authenticated with a live catalog, and runs real turns. The milestone 01 timeout was environmental: the probing agent ran inside a nested sandbox where `CODEX_HOME` was read-only. Before diagnosing provider startup again, run a direct app-server `initialize` + `model/list` probe outside any agent sandbox.
+- **Real cross-provider continuity is verified** in one logical thread across Codex, Claude and OpenCode. It covers a manual switch and recovery after the provider process was killed mid-turn, with no outgoing summary. Evidence is in the test report.
+- **`t3 thread switch <thread> --provider <id> --model <slug>`** exposes the existing `provider.switch` path to the terminal.
+- **Disk safeguard.** Run `corepack pnpm run aether:guard:disk` (plus `--profile light|heavy|install`). The `aether:install`, `aether:build:desktop` and `aether:test:server` wrappers refuse to run when space is short and never delete anything.
+- Logins are per `HOME`. On this machine Claude is logged in under the profile-switched home, while Gemini's OAuth is in the real home. Launch Aether from the right home, or set per-instance `homePath` or `environment`.
 
 ## Resume development
 
 ```sh
-nvm use
-corepack pnpm install --frozen-lockfile
-corepack pnpm exec vp run --filter @t3tools/desktop ensure:electron
-corepack pnpm run build:desktop
-corepack pnpm --filter @t3tools/desktop start
+corepack pnpm run aether:guard:disk -- --profile light
+# Headless server from source, isolated state (never point it at ~/.t3/userdata):
+node apps/server/src/bin.ts serve --base-dir <scratch>/aether-base --port 41873 --host 127.0.0.1 --no-browser <project>
+node apps/server/src/bin.ts project add <project> --base-dir <scratch>/aether-base
+node apps/server/src/bin.ts thread start <project> "<task>" --provider codex --model gpt-6-luna --base-dir <scratch>/aether-base --wait
+node apps/server/src/bin.ts thread switch <thread> --provider claudeAgent --model claude-haiku-5-5 --base-dir <scratch>/aether-base
 ```
 
-For the managed sandbox, the verified toolchain and logs live under `/tmp/aether-dev.cByH0k`. Source its `env.sh` and set `XDG_RUNTIME_DIR` to its private `runtime/` for pnpm commands if the host runtime directory is read-only. The shell audit and rollback notes are in [Development environment](DEVELOPMENT_ENVIRONMENT.md). Pairing credentials remain in the local run context.
+Desktop (once at least 20 GiB is free): `corepack pnpm run aether:build:desktop && corepack pnpm --filter @t3tools/desktop start`. The previous build output in `apps/*/dist` is from milestone 01 and does not include `thread switch`. Use the source CLI until the next rebuild.
 
-The full web suite has three upstream sidebar failures. Aether adds a budgeted workspace verification instruction to both portable delivery paths. The focused handoff suite passed 18 tests. The full server suite had not reported completion at the checkpoint. This machine had under 400 MiB of free space after installing and building the monorepo. Local generated asset copies were hard-linked after verifying their contents to retain both output locations. Ensure adequate disk headroom before another full build or native packaging run.
+## Blockers and next work
 
-## Next engineering milestone
-
-A live disposable fixture reached Aether but stopped before its first provider turn. Resolve the Codex app-server initialization or catalog timeout, or verify another native subscription provider, then run the task in one logical thread. The targeted `CODEX_SQLITE_HOME` setting removed the initial read-only SQLite error. Both managed-shell and host-side probes still timed out. Preserve the existing native credential profiles. Demonstrate that the receiving agent checks the repository and continues from observable context. Use `ContextHandoffService.ts`, `ContextHandoffDelivery.ts`, `ProviderSwitchService.ts`, `ProviderRuntimeRecoveryService.ts` and existing persistence migrations. Record real sessions, application-side evidence, coverage limitations and any provider-specific blockers. Keep security checks and imported-context permission boundaries in the receiving path.
+1. **Disk.** About 100 MiB was free at the checkpoint, from activity outside this work. The full server suite, rebuilds and the Sidebar rerun wait for at least 20 GiB.
+2. **Antigravity:** sign in once in Settings → Providers → Antigravity (isolated profile), then rerun the Hydrogen turn. **Gemini CLI:** enable the Cloud Code Private API on the bound Google project, or use Gemini through Antigravity.
+3. **Security skill pack:** the 27-point baseline control registry text is needed as input. Do not invent it.
+4. Then follow directive priority: automatic usage-limit failover to another provider (reuse `ContextHandoffService` and `ProviderSwitchService`); Gemini CLI and OpenCode transcript parsers on top of `AgentSessionScanner`; Project Brain on existing persistence; the skill registry; Security Center findings.
+5. Hardening noted live: Claude provider sessions inherit the user's global plugin MCP servers, so provider-session isolation needs a decision. OpenCode exposes a paid Vertex backend, so Aether should flag billable backends in the model picker.

@@ -1169,6 +1169,52 @@ const threadShowCommand = Command.make("show", {
   ),
 );
 
+const ThreadSwitchResult = Schema.Struct({ sequence: Schema.Number });
+
+// Aether: manual cross-provider switching from the terminal. The server's own
+// provider.switch path runs, so the next turn receives the budgeted context
+// handoff and the workspace verification instruction.
+const threadSwitchCommand = Command.make("switch", {
+  ...projectLocationFlags,
+  thread: threadArgument,
+  provider: Flag.String("provider").pipe(
+    Flag.withDescription("Target provider instance id, such as codex or claudeAgent."),
+  ),
+  model: Flag.String("model").pipe(Flag.withDescription("Target model slug.")),
+  option: Flag.String("option").pipe(
+    Flag.withDescription("Model option as id=value. Repeat for more."),
+    Flag.atLeast(0),
+  ),
+  json: jsonFlag,
+}).pipe(
+  Command.withDescription(
+    "Switch a thread to another provider or model. The next turn continues with the thread's context.",
+  ),
+  Command.withHandler((flags) =>
+    Effect.gen(function* () {
+      const threadId = yield* decodeThreadId(flags.thread);
+      const modelSelection = yield* launchModelSelection({
+        provider: Option.some(flags.provider),
+        model: Option.some(flags.model),
+        option: flags.option,
+      });
+      yield* withThreadTools(
+        flags,
+        Effect.fn("cli.thread.switch")(function* (tools) {
+          const switched = yield* tools.call(
+            "t3_thread_configure",
+            { threadId, modelSelection },
+            ThreadSwitchResult,
+          );
+          yield* flags.json
+            ? printJson({ threadId, modelSelection, sequence: switched.sequence })
+            : Console.log(`Switched ${threadId} to ${flags.provider}/${flags.model}.`);
+        }),
+      );
+    }).pipe(reportThreadErrors),
+  ),
+);
+
 export const threadCommand = Command.make("thread").pipe(
   Command.withDescription("Start, message, and read threads on the running server."),
   Command.withSubcommands([
@@ -1176,5 +1222,6 @@ export const threadCommand = Command.make("thread").pipe(
     threadStartCommand,
     threadSendCommand,
     threadShowCommand,
+    threadSwitchCommand,
   ]),
 );

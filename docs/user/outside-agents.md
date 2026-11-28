@@ -49,7 +49,10 @@ id=$(t3 thread start . "Find why the tests are slow")
 t3 thread send "$id" "Now fix it" --wait
 t3 thread show "$id"
 t3 thread list
+t3 thread switch "$id" --provider claudeAgent --model claude-sonnet-5-5
 ```
+
+- `t3 thread switch` moves a thread to another provider or model. The next turn receives the thread's context, including work from a run that failed or stopped, and is asked to check the workspace before continuing.
 
 - Pass `--worktree <base-branch>`, `--title` / `--generate-title`, `--provider <id> --model <slug>`, `--option id=value` (e.g. `reasoningEffort=high` for Codex, `effort=high` for Claude), or `-` to read the prompt from stdin.
 - `--wait` prints the reply and exits `1` on failure/stop or `2` when waiting for user input. Add `--json` for structured output including the thread ID.
