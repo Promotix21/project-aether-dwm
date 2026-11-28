@@ -18,6 +18,7 @@ import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
+import { SidebarInset } from "../ui/sidebar";
 import { Spinner } from "../ui/spinner";
 import { AetherBrainPanel } from "./AetherBrainPanel";
 import { AetherFallbackPanel } from "./AetherFallbackPanel";
@@ -120,19 +121,21 @@ export function AetherWorkspacePage(props: {
 
   if (!selected || !target) {
     return (
-      <Empty className="h-full">
-        <EmptyHeader>
-          <EmptyTitle>
-            <T>No projects yet</T>
-          </EmptyTitle>
-          <EmptyDescription>
-            <T>
-              Add a project folder to build its Project Brain, index its history and run security
-              checks.
-            </T>
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
+        <Empty className="h-full">
+          <EmptyHeader>
+            <EmptyTitle>
+              <T>No projects yet</T>
+            </EmptyTitle>
+            <EmptyDescription>
+              <T>
+                Add a project folder to build its Project Brain, index its history and run security
+                checks.
+              </T>
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      </SidebarInset>
     );
   }
 
@@ -144,75 +147,77 @@ export function AetherWorkspacePage(props: {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <header className="flex items-center gap-3 border-b border-border px-5 py-3">
-        <div className="min-w-0 flex-1">
-          <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-            <T>Aether workspace</T>
-          </div>
-          <select
-            aria-label={gt("Project")}
-            className="mt-0.5 max-w-full truncate bg-transparent text-lg font-semibold outline-none"
-            value={`${selected.environmentId}:${selected.id}`}
-            onChange={(event) => go({ project: event.target.value })}
-          >
-            {projects.map((project) => (
-              <option
-                key={`${project.environmentId}:${project.id}`}
-                value={`${project.environmentId}:${project.id}`}
-              >
-                {project.title}
-              </option>
-            ))}
-          </select>
-          <div className="truncate font-mono text-xs text-muted-foreground">
-            {selected.workspaceRoot}
-          </div>
-        </div>
-        {overview.loading ? <Spinner className="size-4" /> : null}
-      </header>
-      <div className="flex min-h-0 flex-1">
-        <nav
-          aria-label={gt("Aether sections")}
-          className="flex w-52 shrink-0 flex-col gap-0.5 border-r border-border p-2"
-        >
-          {sections.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              onClick={() => go({ section: entry.id })}
-              aria-current={entry.id === section ? "page" : undefined}
-              className={cn(
-                "flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground [&_svg]:size-4",
-                entry.id === section && "bg-accent font-medium text-foreground",
-              )}
-            >
-              {entry.icon}
-              <span className="flex-1 truncate">{entry.label}</span>
-              {entry.count ? (
-                <span className="text-xs tabular-nums text-muted-foreground">{entry.count}</span>
-              ) : null}
-            </button>
-          ))}
-        </nav>
-        <main className="min-w-0 flex-1 overflow-y-auto">
-          {overview.error ? (
-            <div className="m-5 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground">
-              {overview.error}
+    <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
+      <div className="flex h-full min-h-0 w-full flex-col">
+        <header className="flex items-center gap-3 border-b border-border px-5 py-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+              <T>Aether workspace</T>
             </div>
-          ) : null}
-          {section === "overview" ? (
-            <AetherOverviewPanel {...panelProps} onNavigate={(next) => go({ section: next })} />
-          ) : null}
-          {section === "brain" ? <AetherBrainPanel {...panelProps} /> : null}
-          {section === "history" ? <AetherHistoryPanel {...panelProps} /> : null}
-          {section === "graph" ? <AetherGraphPanel {...panelProps} /> : null}
-          {section === "skills" ? <AetherSkillsPanel {...panelProps} /> : null}
-          {section === "security" ? <AetherSecurityPanel {...panelProps} /> : null}
-          {section === "fallback" ? <AetherFallbackPanel {...panelProps} /> : null}
-        </main>
+            <select
+              aria-label={gt("Project")}
+              className="mt-0.5 max-w-full truncate bg-transparent text-lg font-semibold outline-none"
+              value={`${selected.environmentId}:${selected.id}`}
+              onChange={(event) => go({ project: event.target.value })}
+            >
+              {projects.map((project) => (
+                <option
+                  key={`${project.environmentId}:${project.id}`}
+                  value={`${project.environmentId}:${project.id}`}
+                >
+                  {project.title}
+                </option>
+              ))}
+            </select>
+            <div className="truncate font-mono text-xs text-muted-foreground">
+              {selected.workspaceRoot}
+            </div>
+          </div>
+          {overview.loading ? <Spinner className="size-4" /> : null}
+        </header>
+        <div className="flex min-h-0 flex-1">
+          <nav
+            aria-label={gt("Aether sections")}
+            className="flex w-52 shrink-0 flex-col gap-0.5 border-r border-border p-2"
+          >
+            {sections.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                onClick={() => go({ section: entry.id })}
+                aria-current={entry.id === section ? "page" : undefined}
+                className={cn(
+                  "flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground [&_svg]:size-4",
+                  entry.id === section && "bg-accent font-medium text-foreground",
+                )}
+              >
+                {entry.icon}
+                <span className="flex-1 truncate">{entry.label}</span>
+                {entry.count ? (
+                  <span className="text-xs tabular-nums text-muted-foreground">{entry.count}</span>
+                ) : null}
+              </button>
+            ))}
+          </nav>
+          <main className="min-w-0 flex-1 overflow-y-auto">
+            {overview.error ? (
+              <div className="m-5 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive-foreground">
+                {overview.error}
+              </div>
+            ) : null}
+            {section === "overview" ? (
+              <AetherOverviewPanel {...panelProps} onNavigate={(next) => go({ section: next })} />
+            ) : null}
+            {section === "brain" ? <AetherBrainPanel {...panelProps} /> : null}
+            {section === "history" ? <AetherHistoryPanel {...panelProps} /> : null}
+            {section === "graph" ? <AetherGraphPanel {...panelProps} /> : null}
+            {section === "skills" ? <AetherSkillsPanel {...panelProps} /> : null}
+            {section === "security" ? <AetherSecurityPanel {...panelProps} /> : null}
+            {section === "fallback" ? <AetherFallbackPanel {...panelProps} /> : null}
+          </main>
+        </div>
       </div>
-    </div>
+    </SidebarInset>
   );
 }
 

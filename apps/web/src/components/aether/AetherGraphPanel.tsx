@@ -79,7 +79,19 @@ const layout = (graph: AetherGraph) => {
       y[i]! += (dy[i]! / len) * Math.min(len, limit);
     }
   }
-  return { nodes: nodes.map((node, i) => ({ ...node, x: x[i]!, y: y[i]! })), edges, index };
+  // Frame the result: center it and scale it into the viewBox so any graph size starts in view.
+  const minX = Math.min(...x, 0);
+  const maxX = Math.max(...x, 0);
+  const minY = Math.min(...y, 0);
+  const maxY = Math.max(...y, 0);
+  const fit = Math.min(3, 760 / Math.max(maxX - minX, maxY - minY, 1));
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  return {
+    nodes: nodes.map((node, i) => ({ ...node, x: (x[i]! - cx) * fit, y: (y[i]! - cy) * fit })),
+    edges,
+    index,
+  };
 };
 
 export function AetherGraphPanel(props: AetherPanelProps) {
@@ -87,7 +99,7 @@ export function AetherGraphPanel(props: AetherPanelProps) {
   const [query, setQuery] = useState("");
   const [kinds, setKinds] = useState<ReadonlyArray<string>>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [view, setView] = useState({ x: 0, y: 0, scale: 0.9 });
+  const [view, setView] = useState({ x: 0, y: 0, scale: 1 });
   const drag = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
   const graph = useAetherQuery(
     aether.graphGet,
@@ -167,7 +179,7 @@ export function AetherGraphPanel(props: AetherPanelProps) {
             size="icon"
             variant="outline"
             aria-label={gt("Reset view")}
-            onClick={() => setView({ x: 0, y: 0, scale: 0.9 })}
+            onClick={() => setView({ x: 0, y: 0, scale: 1 })}
           >
             <ScanIcon />
           </Button>
