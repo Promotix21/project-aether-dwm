@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type * as SqlClient from "effect/sql/SqlClient";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
+import { withoutSecretValues } from "../secrets/withoutSecretValues.ts";
 
 export class EventStoreAppendEventsError extends Schema.TaggedError<EventStoreAppendEventsError>()(
   "EventStoreAppendEventsError",
@@ -108,7 +109,7 @@ const layerBase: Layer.Layer<EventStoreV2, never, OrchestrationEventStore.Orches
 
       return EventStoreV2.of({
         append: Effect.fn("EventStoreV2.append")(function (input) {
-          return applicationEvents.appendAgentEvents(input).pipe(
+          return applicationEvents.appendAgentEvents(withoutSecretValues(input)).pipe(
             Effect.mapError(
               (cause) =>
                 new EventStoreAppendEventsError({

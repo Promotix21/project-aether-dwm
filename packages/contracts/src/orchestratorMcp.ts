@@ -40,6 +40,8 @@ import {
   OrchestrationV2CreationSource,
   OrchestrationV2DelegatedFrom,
   OrchestrationV2RunStatus,
+  OrchestrationV2SecretRequestLifetime,
+  OrchestrationV2SecretRequestTtlMinutes,
   OrchestrationV2TurnItemStatus,
 } from "./orchestrationV2.ts";
 import { ProviderOptionSelection, ProviderOptionSelectionValue } from "./model.ts";
@@ -863,6 +865,12 @@ export const OrchestratorMcpRequestSecretInput = Schema.Struct({
   value: Schema.optional(PastedSecretValue).annotate({
     description: "Pasted in this thread; no card.",
   }),
+  ttlMinutes: Schema.optional(OrchestrationV2SecretRequestTtlMinutes).annotate({
+    description: "Minutes kept, 1 to 1440. Default 240.",
+  }),
+  lifetime: Schema.optional(OrchestrationV2SecretRequestLifetime).annotate({
+    description: "`run`: delete when this run ends.",
+  }),
   /** Default 10 minutes. */
   timeoutMs: Schema.optional(
     Schema.Int.check(Schema.isBetween({ minimum: 1_000, maximum: 60 * 60 * 1_000 })),
@@ -884,8 +892,9 @@ export const OrchestratorMcpRequestSecretResult = Schema.Union([
     status: Schema.Literal("saved").annotate({ description: "file holds the value." }),
     file: Schema.String.annotate({
       description:
-        "Owner-only file with the value. Read it inside commands and never print it. Deleted after 24 hours.",
+        "Owner-only file with the value. Read it inside commands and never print it. Deleted on expiry, revoke, or run end if `lifetime` is `run`.",
     }),
+    note: Schema.optional(Schema.String).annotate({ description: "What to do next." }),
   }),
   Schema.Struct({
     status: Schema.Literal("saved"),

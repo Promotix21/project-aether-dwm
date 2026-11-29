@@ -1406,6 +1406,9 @@ it("requestSecret saves a pasted value to a file without opening a card", async 
     readonly requestNamespace: string;
     readonly requestKey: string;
     readonly value: string;
+    readonly runId: string | undefined;
+    readonly ttlMinutes: number | undefined;
+    readonly lifetime: "run" | undefined;
   }> = [];
   const file = "/home/user/.t3/userdata/secrets/files/0123456789abcdef0123456789abcdef";
 
@@ -1438,6 +1441,9 @@ it("requestSecret saves a pasted value to a file without opening a card", async 
                 requestNamespace: input.requestNamespace,
                 requestKey: input.requestKey,
                 value: input.value,
+                runId: input.runId,
+                ttlMinutes: input.ttlMinutes,
+                lifetime: input.lifetime,
               });
               return file;
             }),
@@ -1468,14 +1474,19 @@ it("requestSecret saves a pasted value to a file without opening a card", async 
       reason: "Unlocks the test phone.",
       value: "482916",
       clientRequestId: "pin-1",
+      ttlMinutes: 30,
+      lifetime: "run",
     });
-    expect(result).toEqual({ status: "saved", file });
+    expect(result).toEqual({ status: "saved", file, note: expect.stringContaining("rotating") });
     expect(JSON.stringify(result)).not.toContain("482916");
     expect(saved).toEqual([
       {
         requestNamespace: "provider-session-mcp-orchestrator-detail",
         requestKey: "pin-1",
         value: "482916",
+        runId: activeRunId,
+        ttlMinutes: 30,
+        lifetime: "run",
       },
     ]);
     expect(dispatched).toEqual([]);

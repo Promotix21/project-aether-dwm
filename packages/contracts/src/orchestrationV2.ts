@@ -1838,6 +1838,13 @@ export const OrchestrationV2SecretRequestStatus = Schema.Literals([
 ]);
 export type OrchestrationV2SecretRequestStatus = typeof OrchestrationV2SecretRequestStatus.Type;
 
+export const OrchestrationV2SecretRequestLifetime = Schema.Literal("run");
+
+/** One minute to 24 hours. */
+export const OrchestrationV2SecretRequestTtlMinutes = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: 24 * 60 }),
+);
+
 /** `file`: the value goes to an owner-only file the agent's shell commands can read. */
 export const OrchestrationV2SecretRequestDelivery = Schema.Literal("file");
 
@@ -1859,6 +1866,15 @@ const OrchestrationV2SecretRequestFields = {
   delivery: Schema.optional(OrchestrationV2SecretRequestDelivery),
   fields: Schema.optional(Schema.Array(OrchestrationV2SecretRequestField)),
   secretStatus: OrchestrationV2SecretRequestStatus,
+  /** `run`: the saved value is deleted when the run that asked ends. Absent: kept for `ttlMinutes`. */
+  lifetime: Schema.optional(OrchestrationV2SecretRequestLifetime),
+  /** How long a saved value is kept; the server default applies when absent. */
+  ttlMinutes: Schema.optional(OrchestrationV2SecretRequestTtlMinutes),
+  /**
+   * The user revoked the saved value. Kept apart from `secretStatus` so a client that predates
+   * revoking still decodes the card, as an unknown status literal would fail its whole item.
+   */
+  revoked: Schema.optional(Schema.Boolean),
 } as const;
 
 export const OrchestrationV2LinkRequestStatus = Schema.Literals([
@@ -4053,6 +4069,9 @@ const OrchestrationV2InternalCommand = Schema.Union([
     delivery: Schema.optional(OrchestrationV2SecretRequestDelivery),
     fields: Schema.optional(Schema.Array(OrchestrationV2SecretRequestField)),
     secretStatus: OrchestrationV2SecretRequestStatus,
+    lifetime: Schema.optional(OrchestrationV2SecretRequestLifetime),
+    ttlMinutes: Schema.optional(OrchestrationV2SecretRequestTtlMinutes),
+    revoked: Schema.optional(Schema.Boolean),
   }),
   /** Internal so no client can mark a report sent without it being stored and sent. */
   Schema.Struct({

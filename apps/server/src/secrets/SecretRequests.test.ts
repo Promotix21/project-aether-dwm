@@ -15,6 +15,7 @@ import {
 import { defineSecretProviderDriver } from "@t3tools/secret-provider-core/server/driver";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import { defineSecretProvider } from "@t3tools/secret-provider-core/shared/definition";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -30,6 +31,7 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import { clearSecretLiterals, redactSecretLiterals } from "./secretLiterals.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as SecretRequests from "./SecretRequests.ts";
 
@@ -85,12 +87,20 @@ const withService = <A, E>(
     readonly failedRecords?: number;
     readonly resolver?: Layer.Layer<SecretResolver.SecretResolver>;
     readonly afterCreate?: Effect.Effect<void>;
+    readonly card?: { readonly lifetime?: "run"; readonly ttlMinutes?: number };
+    /** What the orchestrator would currently report for the thread and its run. */
+    readonly live?: {
+      status?: string;
+      deleted?: ReadonlyArray<string>;
+      lookup?: "error" | "notFound";
+    };
   } = {},
 ) =>
   Effect.gen(function* () {
     const stored = new Map<string, Uint8Array>();
     const dispatched: Array<OrchestrationV2ServerCommand> = [];
     let secretStatus = "pending";
+    let revoked = false;
     let failedRecords = options.failedRecords ?? 0;
     const requestThreadId = options.threadId ?? threadId;
     const layerDependencies = Layer.mergeAll(
@@ -141,11 +151,23 @@ const withService = <A, E>(
       ),
       Layer.mock(ThreadManagementService.ThreadManagementService)({
         // Reads yield like a real store, so two answers can both see a pending card.
-        getThreadRecords: () =>
+        getThreadRecords: (id) =>
           Effect.yieldNow.pipe(
+            Effect.andThen(
+              options.live?.lookup === "error"
+                ? Effect.fail({ _tag: "OrchestratorProjectionError" } as never)
+                : options.live?.lookup === "notFound"
+                  ? Effect.fail({ _tag: "OrchestratorThreadNotFoundError" } as never)
+                  : Effect.void,
+            ),
             Effect.as({
-              thread: { projectId },
-              runs: [{ id: "run-1", status: options.runStatus ?? "running" }],
+              thread: {
+                projectId,
+                deletedAt: options.live?.deleted?.includes(id) === true ? "deleted" : null,
+              },
+              runs: [
+                { id: "run-1", status: options.live?.status ?? options.runStatus ?? "running" },
+              ],
               turnItems: [
                 {
                   id: turnItemId,
@@ -158,6 +180,8 @@ const withService = <A, E>(
                   url: "https://github.com/settings/tokens",
                   ...(options.delivery === undefined ? {} : { delivery: options.delivery }),
                   ...(options.fields === undefined ? {} : { fields: options.fields }),
+                  ...options.card,
+                  ...(revoked ? { revoked: true } : {}),
                   secretStatus,
                 },
               ],
@@ -170,7 +194,9 @@ const withService = <A, E>(
           }
           return Effect.sync(() => {
             dispatched.push(command);
-            if (options.closedFirst && command.type === "secret_request.record") {
+            if (command.type === "secret_request.record" && command.revoked === true) {
+              revoked = true;
+            } else if (options.closedFirst && command.type === "secret_request.record") {
               secretStatus = "cancelled";
             } else if (command.type === "secret_request.record" && secretStatus === "pending") {
               secretStatus = command.secretStatus;
@@ -473,8 +499,6 @@ it.effect("a used value that cannot be deleted is not handed out", () =>
   ),
 );
 
-const SECRET_FILE_TTL_MS = 24 * 60 * 60 * 1000;
-
 it.effect("a file request moves its value to an owner-only file, once", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -506,11 +530,13 @@ it.effect("a file request moves its value to an owner-only file, once", () =>
       { delivery: "file", directory },
     );
 
+    // A file's mtime is its expiry, the default 4 hours after it was saved.
     const { mtime } = yield* fs.stat(file);
-    yield* TestClock.setTime(Option.getOrThrow(mtime).getTime() + SECRET_FILE_TTL_MS);
+    const expiresAt = Option.getOrThrow(mtime).getTime();
+    yield* TestClock.setTime(expiresAt);
     yield* withService(() => Effect.void, { directory });
     assert.isTrue(yield* fs.exists(file));
-    yield* TestClock.setTime(Option.getOrThrow(mtime).getTime() + SECRET_FILE_TTL_MS + 1);
+    yield* TestClock.setTime(expiresAt + 1);
     yield* withService(() => Effect.void, { directory });
     assert.isFalse(yield* fs.exists(file));
   }).pipe(Effect.provide(NodeServices.layer)),
@@ -646,7 +672,7 @@ it.effect("a failed file write keeps the value, so the request can retry", () =>
           const ref = Option.getOrThrow(yield* service.savedRef({ threadId, turnItemId }));
           const name = ref.slice("secret-ref:".length);
           // A non-empty directory where the partial file goes makes the write fail.
-          const partial = path.join(directory, "files", `${name}.partial`);
+          const partial = path.join(directory, "files", threadId, `${name}.partial`);
           yield* fs.makeDirectory(path.join(partial, "block"), { recursive: true });
           const failed = yield* service.saveToFile({ threadId, turnItemId }).pipe(Effect.flip);
           assert.equal(failed.reason, "store_failed");
@@ -720,7 +746,7 @@ it.effect("a pasted secret goes straight to an owner-only file, with no card", (
             requestKey: "key-1",
             value: pasted,
           });
-          assert.equal(path.dirname(file), path.join(directory, "files"));
+          assert.equal(path.dirname(file), path.join(directory, "files", threadId));
           assert.match(path.basename(file), /^[0-9a-f]{32}$/);
           assert.equal(yield* fs.readFileString(file), pasted);
           if ((yield* HostProcess.Platform) !== "win32") {
@@ -772,11 +798,13 @@ it.effect("a pasted secret goes straight to an owner-only file, with no card", (
     assert.include(recorded, "SecretRequests.savePasted");
     assert.isFalse(recorded.some((value) => value.includes("4829")));
 
+    // A file's mtime is its expiry, the default 4 hours after it was saved.
     const { mtime } = yield* fs.stat(file);
-    yield* TestClock.setTime(Option.getOrThrow(mtime).getTime() + SECRET_FILE_TTL_MS);
+    const expiresAt = Option.getOrThrow(mtime).getTime();
+    yield* TestClock.setTime(expiresAt);
     yield* withService(() => Effect.void, { directory });
     assert.isTrue(yield* fs.exists(file));
-    yield* TestClock.setTime(Option.getOrThrow(mtime).getTime() + SECRET_FILE_TTL_MS + 1);
+    yield* TestClock.setTime(expiresAt + 1);
     yield* withService(() => Effect.void, { directory });
     assert.isFalse(yield* fs.exists(file));
   }).pipe(Effect.provide(NodeServices.layer)),
@@ -828,4 +856,340 @@ it.effect("a pasted secret is refused without a secrets directory", () =>
       assert.equal(failed.reason, "store_failed");
     }),
   ),
+);
+
+const tempFiles = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const directory = yield* fs.makeTempDirectoryScoped({ prefix: "secret-files-test-" });
+  return { fs, path, directory };
+});
+
+/** Another thread's live file, as a second session's delivered secret would sit. */
+const writeOtherThreadFile = (input: {
+  readonly fs: FileSystem.FileSystem;
+  readonly path: Path.Path;
+  readonly directory: string;
+  readonly thread: string;
+}) =>
+  Effect.gen(function* () {
+    const dir = input.path.join(input.directory, "files", input.thread);
+    yield* input.fs.makeDirectory(dir, { recursive: true });
+    const file = input.path.join(dir, "0123456789abcdef0123456789abcdef");
+    yield* input.fs.writeFileString(file, "other-session-secret");
+    const farFuture = DateTime.toDateUtc(DateTime.makeUnsafe("2100-01-01T00:00:00Z"));
+    yield* input.fs.utimes(file, farFuture, farFuture);
+    return file;
+  });
+
+it.effect("a saved answer expires after its own ttlMinutes", () =>
+  withService(
+    ({ service }) =>
+      Effect.gen(function* () {
+        yield* service.answer({
+          threadId,
+          turnItemId,
+          answer: { type: "save", secret: "tok_30m" },
+        });
+        const ref = Option.getOrThrow(yield* service.savedRef({ threadId, turnItemId }));
+        yield* TestClock.setTime(30 * 60_000 + 1);
+        const expired = yield* service.consume({ ref, projectId }).pipe(Effect.flip);
+        assert.equal(expired.reason, "ref_expired");
+      }),
+    { card: { ttlMinutes: 30 } },
+  ),
+);
+
+it.effect("a saved answer without a ttl lasts 4 hours, not 24", () =>
+  withService(({ service }) =>
+    Effect.gen(function* () {
+      yield* service.answer({ threadId, turnItemId, answer: { type: "save", secret: "tok_4h" } });
+      const ref = Option.getOrThrow(yield* service.savedRef({ threadId, turnItemId }));
+      yield* TestClock.setTime(4 * 60 * 60_000 + 1);
+      const expired = yield* service.consume({ ref, projectId }).pipe(Effect.flip);
+      assert.equal(expired.reason, "ref_expired");
+    }),
+  ),
+);
+
+it.effect("an entry saved before expiry existed still lives 24 hours", () =>
+  withService(({ service, stored }) =>
+    Effect.gen(function* () {
+      const hex = "0123456789abcdef0123456789abcdef";
+      stored.set(
+        `secret-request-${hex}`,
+        new TextEncoder().encode(JSON.stringify({ projectId, value: "old_tok", savedAt: 0 })),
+      );
+      yield* TestClock.setTime(23 * 60 * 60_000);
+      const ref = SecretRef.make(`secret-ref:${hex}`);
+      assert.equal(yield* service.consume({ ref, projectId }), "old_tok");
+      stored.set(
+        `secret-request-${hex}`,
+        new TextEncoder().encode(JSON.stringify({ projectId, value: "old_tok", savedAt: 0 })),
+      );
+      yield* TestClock.setTime(24 * 60 * 60_000 + 1);
+      const expired = yield* service.consume({ ref, projectId }).pipe(Effect.flip);
+      assert.equal(expired.reason, "ref_expired");
+    }),
+  ),
+);
+
+it.effect("revoking a saved file request deletes its file and records it as revoked", () =>
+  Effect.gen(function* () {
+    const { fs, path, directory } = yield* tempFiles;
+    const live = { status: "running" as string };
+    yield* withService(
+      ({ service, stored, dispatched }) =>
+        Effect.gen(function* () {
+          const other = yield* writeOtherThreadFile({
+            fs,
+            path,
+            directory,
+            thread: "thread-other",
+          });
+          yield* service.answer({
+            threadId,
+            turnItemId,
+            answer: { type: "save", secret: "cf_token" },
+          });
+          const file = singleFile(yield* service.saveToFile({ threadId, turnItemId }));
+          assert.isTrue(yield* fs.exists(file));
+
+          live.status = "completed";
+          yield* service.answer({ threadId, turnItemId, answer: { type: "revoke" } });
+          assert.isFalse(yield* fs.exists(file));
+          assert.isTrue(yield* fs.exists(other));
+          assert.deepEqual(valuesOf(stored), []);
+          const record = dispatched.at(-1) as unknown as Record<string, unknown>;
+          assert.include(record, {
+            type: "secret_request.record",
+            secretStatus: "saved",
+            revoked: true,
+          });
+          assert.notInclude(JSON.stringify(dispatched), "cf_token");
+
+          // Revoking again changes nothing and records nothing.
+          const count = dispatched.length;
+          yield* service.answer({ threadId, turnItemId, answer: { type: "revoke" } });
+          assert.equal(dispatched.length, count);
+        }),
+      { delivery: "file", directory, live },
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("revoking a saved ref makes it unusable", () =>
+  withService(({ service, dispatched }) =>
+    Effect.gen(function* () {
+      yield* service.answer({
+        threadId,
+        turnItemId,
+        answer: { type: "save", secret: "ghp_secret" },
+      });
+      const ref = Option.getOrThrow(yield* service.savedRef({ threadId, turnItemId }));
+      yield* service.answer({ threadId, turnItemId, answer: { type: "revoke" } });
+      const gone = yield* service.consume({ ref, projectId }).pipe(Effect.flip);
+      assert.equal(gone.reason, "ref_unavailable");
+      assert.include(dispatched.at(-1) as object, { revoked: true });
+    }),
+  ),
+);
+
+it.effect("only a saved request can be revoked", () =>
+  withService(({ service, dispatched }) =>
+    Effect.gen(function* () {
+      const pending = yield* service
+        .answer({ threadId, turnItemId, answer: { type: "revoke" } })
+        .pipe(Effect.flip);
+      assert.equal(pending.reason, "not_revocable");
+      assert.deepEqual(dispatched, []);
+    }),
+  ),
+);
+
+it.effect("a timed file survives its run ending, so later turns can still use it", () =>
+  Effect.gen(function* () {
+    const { fs, directory } = yield* tempFiles;
+    const live = { status: "running" as string };
+    yield* withService(
+      ({ service }) =>
+        Effect.gen(function* () {
+          yield* service.answer({
+            threadId,
+            turnItemId,
+            answer: { type: "save", secret: "cf_token" },
+          });
+          const file = singleFile(yield* service.saveToFile({ threadId, turnItemId }));
+          live.status = "completed";
+          yield* service.sweep;
+          assert.isTrue(yield* fs.exists(file));
+        }),
+      { delivery: "file", directory, live },
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("a run-scoped file is deleted when its run ends, and nothing else is", () =>
+  Effect.gen(function* () {
+    const { fs, path, directory } = yield* tempFiles;
+    const live = { status: "running" as string };
+    yield* withService(
+      ({ service }) =>
+        Effect.gen(function* () {
+          const other = yield* writeOtherThreadFile({
+            fs,
+            path,
+            directory,
+            thread: "thread-other",
+          });
+          yield* service.answer({
+            threadId,
+            turnItemId,
+            answer: { type: "save", secret: "cf_token" },
+          });
+          const file = singleFile(yield* service.saveToFile({ threadId, turnItemId }));
+          assert.include(file, `${path.sep}run-run-1${path.sep}`);
+
+          yield* service.sweep;
+          assert.isTrue(yield* fs.exists(file));
+
+          live.status = "completed";
+          yield* service.sweep;
+          assert.isFalse(yield* fs.exists(file));
+          assert.isTrue(yield* fs.exists(other));
+        }),
+      { delivery: "file", directory, live, card: { lifetime: "run" } },
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("a run-scoped ref is deleted when its run ends", () =>
+  Effect.gen(function* () {
+    const { fs, path, directory } = yield* tempFiles;
+    const live = { status: "running" as string };
+    yield* withService(
+      ({ service, stored }) =>
+        Effect.gen(function* () {
+          yield* service.answer({
+            threadId,
+            turnItemId,
+            answer: { type: "save", secret: "ghp_secret" },
+          });
+          // The fake store keeps values in memory; its directory only needs the names to list.
+          for (const name of stored.keys()) {
+            yield* fs.writeFileString(path.join(directory, `${name}.bin`), "");
+          }
+          yield* service.sweep;
+          assert.lengthOf(valuesOf(stored), 1);
+          live.status = "interrupted";
+          yield* service.sweep;
+          assert.deepEqual(valuesOf(stored), []);
+        }),
+      { directory, live, card: { lifetime: "run" } },
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("deleting a thread removes its files and refs, not another thread's", () =>
+  Effect.gen(function* () {
+    const { fs, path, directory } = yield* tempFiles;
+    const live = { status: "running" as string, deleted: [] as Array<string> };
+    yield* withService(
+      ({ service }) =>
+        Effect.gen(function* () {
+          const other = yield* writeOtherThreadFile({
+            fs,
+            path,
+            directory,
+            thread: "thread-other",
+          });
+          yield* service.answer({
+            threadId,
+            turnItemId,
+            answer: { type: "save", secret: "cf_token" },
+          });
+          const file = singleFile(yield* service.saveToFile({ threadId, turnItemId }));
+
+          yield* service.sweep;
+          assert.isTrue(yield* fs.exists(file));
+
+          live.deleted = [threadId];
+          yield* service.sweep;
+          assert.isFalse(yield* fs.exists(file));
+          assert.isFalse(yield* fs.exists(path.dirname(file)));
+          assert.isTrue(yield* fs.exists(other));
+        }),
+      { delivery: "file", directory, live },
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  "an unreadable thread keeps its files, but a thread that no longer exists loses them",
+  () =>
+    Effect.gen(function* () {
+      const { fs, directory } = yield* tempFiles;
+      const live: { status: string; lookup?: "error" | "notFound" } = { status: "running" };
+      yield* withService(
+        ({ service }) =>
+          Effect.gen(function* () {
+            yield* service.answer({
+              threadId,
+              turnItemId,
+              answer: { type: "save", secret: "cf_token" },
+            });
+            const file = singleFile(yield* service.saveToFile({ threadId, turnItemId }));
+            live.lookup = "error";
+            yield* service.sweep;
+            assert.isTrue(yield* fs.exists(file));
+            live.lookup = "notFound";
+            yield* service.sweep;
+            assert.isFalse(yield* fs.exists(file));
+          }),
+        { delivery: "file", directory, live },
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("a pasted value is kept for its own ttl, in its run's directory when run-scoped", () =>
+  Effect.gen(function* () {
+    const { fs, path, directory } = yield* tempFiles;
+    yield* withService(
+      ({ service }) =>
+        Effect.gen(function* () {
+          const file = yield* service.savePasted({
+            threadId,
+            requestNamespace: "session-1",
+            requestKey: "pin-1",
+            value: "482916482916",
+            runId: "run-1",
+            ttlMinutes: 30,
+            lifetime: "run",
+          });
+          assert.include(file, `${path.sep}run-run-1${path.sep}`);
+          const { mtime } = yield* fs.stat(file);
+          assert.equal(Option.getOrThrow(mtime).getTime(), 30 * 60_000);
+        }),
+      { directory },
+    );
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("an answered value is redacted from later text until it expires", () =>
+  Effect.gen(function* () {
+    clearSecretLiterals();
+    yield* withService(({ service }) =>
+      Effect.gen(function* () {
+        yield* service.answer({
+          threadId,
+          turnItemId,
+          answer: { type: "save", secret: "demo-reviewer-pass-77" },
+        });
+        const text = "login with demo-reviewer-pass-77 and ZGVtby1yZXZpZXdlci1wYXNzLTc3";
+        assert.notInclude(redactSecretLiterals(text), "demo-reviewer-pass-77");
+        assert.notInclude(redactSecretLiterals(text), "ZGVtby1yZXZpZXdlci1wYXNzLTc3");
+        assert.equal(redactSecretLiterals("nothing to hide"), "nothing to hide");
+      }),
+    );
+  }).pipe(Effect.ensuring(Effect.sync(clearSecretLiterals))),
 );

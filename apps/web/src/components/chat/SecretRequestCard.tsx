@@ -7,6 +7,7 @@ import {
   secretRequestLink,
   secretRequestPrivacyNote,
   secretRequestReference,
+  secretRequestRevocable,
   secretRequestSources,
   secretRequestValue,
   type SecretRequestInput,
@@ -33,8 +34,8 @@ import {
   EyeIcon,
   EyeOffIcon,
   LockIcon,
+  InfoIcon,
   MinusIcon,
-  ShieldCheckIcon,
 } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
@@ -72,10 +73,59 @@ export function SecretRequestCard(props: {
             {item.label} · {display.label}
           </>
         }
+        trailing={
+          secretRequestRevocable(item, props.visibility) ? (
+            <RevokeSecretRequestButton environmentId={props.environmentId} item={item} />
+          ) : null
+        }
       />
     );
   }
   return <PendingSecretRequestForm environmentId={props.environmentId} item={item} />;
+}
+
+function RevokeSecretRequestButton(props: {
+  readonly environmentId: EnvironmentId;
+  readonly item: SecretRequestItem;
+}) {
+  const messages = useMessages();
+  const revoke = useAtomCommand(serverEnvironment.answerSecretRequest, {
+    label: "revoke secret request",
+    reportFailure: false,
+    reportDefect: false,
+  });
+  const [revoking, setRevoking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const onRevoke = async () => {
+    const input = secretRequestAnswerInput(props.item, { type: "revoke" });
+    if (input === null || revoking) return;
+    setRevoking(true);
+    setError(null);
+    const result = await revoke({ environmentId: props.environmentId, input }).finally(() =>
+      setRevoking(false),
+    );
+    if (result._tag !== "Success" && !isAtomCommandInterrupted(result)) {
+      setError(secretRequestFailureMessage(squashAtomCommandFailure(result), messages));
+    }
+  };
+  return (
+    <>
+      {error !== null ? (
+        <span role="alert" className="text-xs text-destructive">
+          {error}
+        </span>
+      ) : null}
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost-muted"
+        disabled={revoking}
+        onClick={() => void onRevoke()}
+      >
+        <T>Revoke</T>
+      </Button>
+    </>
+  );
 }
 
 const NO_SOURCES: ReadonlyArray<SecretRequestSource> = [];
@@ -284,7 +334,7 @@ function PendingSecretRequestForm(props: {
           id={privacyId}
           className="flex min-w-0 grow basis-52 items-center gap-1.5 text-xs text-muted-foreground"
         >
-          <ShieldCheckIcon className="size-3.5 shrink-0" aria-hidden />
+          <InfoIcon className="size-3.5 shrink-0" aria-hidden />
           {secretRequestPrivacyNote(item, messages)}
         </p>
         <div className="ms-auto flex shrink-0 items-center gap-2">

@@ -160,6 +160,8 @@ const TASK_WAKE_EVENTS = [
   { thread: "child", eventType: "runtime-request.updated" },
 ] as const;
 const SECRET_REQUEST_POLL_INTERVAL_MS = 500;
+const PASTED_SECRET_NOTE =
+  "That value was already in the user's chat history, so withholding it now does not remove it. Suggest rotating it if it is a real credential, and ask with a card next time.";
 const MAX_LISTED_TASKS = 10;
 const DEFAULT_THREAD_LIST_LIMIT = 10;
 const DEFAULT_THREAD_READ_LIMIT = 10;
@@ -2716,11 +2718,14 @@ const make = Effect.gen(function* () {
             requestNamespace: scope.requestNamespace,
             requestKey: yield* requestKey(input.clientRequestId),
             value: input.value,
+            runId: run.id,
+            ...(input.ttlMinutes === undefined ? {} : { ttlMinutes: input.ttlMinutes }),
+            ...(input.lifetime === undefined ? {} : { lifetime: input.lifetime }),
           })
           .pipe(Effect.mapError((error) => failure("orchestration_error", error.message)));
         yield* Effect.annotateCurrentSpan({ "secret_request.status": "saved_pasted" });
         yield* Metrics.increment(Metrics.secretRequestsTotal, { status: "saved_pasted" });
-        return { status: "saved" as const, file };
+        return { status: "saved" as const, file, note: PASTED_SECRET_NOTE };
       }
       const runId = run.id;
       const nodeId = run.rootNodeId;
@@ -2747,6 +2752,8 @@ const make = Effect.gen(function* () {
             ...(input.placeholder === undefined ? {} : { placeholder: input.placeholder }),
             ...(delivery === "file" ? { delivery: "file" as const } : {}),
             ...(input.fields === undefined ? {} : { fields: input.fields }),
+            ...(input.lifetime === undefined ? {} : { lifetime: input.lifetime }),
+            ...(input.ttlMinutes === undefined ? {} : { ttlMinutes: input.ttlMinutes }),
             secretStatus,
           })
           .pipe(

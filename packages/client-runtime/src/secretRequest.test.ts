@@ -13,6 +13,7 @@ import {
   secretRequestFailureMessage,
   secretRequestLink,
   secretRequestPrivacyNote,
+  secretRequestRevocable,
   secretRequestSources,
 } from "./secretRequest.ts";
 
@@ -24,6 +25,42 @@ describe("secretRequestDisplay", () => {
     });
     expect(secretRequestDisplay({ secretStatus: "saved" }, "inherited")).toMatchObject({
       outcome: "saved",
+    });
+  });
+
+  it("does not call a saved value secure, and shows a revoked one as revoked", () => {
+    expect(secretRequestDisplay({ secretStatus: "saved" }, "local")).toEqual({
+      kind: "answered",
+      outcome: "saved",
+      label: "Saved on this computer",
+    });
+    expect(secretRequestDisplay({ secretStatus: "saved", revoked: true }, "local")).toEqual({
+      kind: "answered",
+      outcome: "revoked",
+      label: "Revoked",
+    });
+  });
+});
+
+describe("secretRequestRevocable", () => {
+  it("offers revoke only for a saved, unrevoked value asked in this thread", () => {
+    expect(secretRequestRevocable({ secretStatus: "saved" }, "local")).toBe(true);
+    expect(secretRequestRevocable({ secretStatus: "saved", revoked: true }, "local")).toBe(false);
+    expect(secretRequestRevocable({ secretStatus: "saved" }, "inherited")).toBe(false);
+    expect(secretRequestRevocable({ secretStatus: "declined" }, "local")).toBe(false);
+    expect(secretRequestRevocable({ secretStatus: "pending" }, "local")).toBe(false);
+  });
+
+  it("builds a revoke answer for the card", () => {
+    const item = {
+      id: TurnItemId.make("item-1"),
+      threadId: ThreadId.make("thread-1"),
+      label: "Token",
+    };
+    expect(secretRequestAnswerInput(item as never, { type: "revoke" })).toEqual({
+      threadId: "thread-1",
+      turnItemId: "item-1",
+      answer: { type: "revoke" },
     });
   });
 });
@@ -69,9 +106,28 @@ describe("secretRequestAnswerInput", () => {
 });
 
 describe("secretRequestPrivacyNote", () => {
-  it("does not promise to hide a value that the agent's commands can read", () => {
-    expect(secretRequestPrivacyNote({})).toBe("Stored securely, never shown to the agent");
-    expect(secretRequestPrivacyNote({ delivery: "file" })).not.toContain("never shown");
+  it("does not promise privacy, and says who can read the value and for how long", () => {
+    expect(secretRequestPrivacyNote({})).toBe(
+      "Not shown to the agent. Held unencrypted on this computer for up to 4 hours.",
+    );
+    const file = secretRequestPrivacyNote({ delivery: "file" });
+    expect(file).toContain("can read this as an unencrypted file");
+    expect(file).toContain("Anything they print can end up in the chat");
+    for (const note of [secretRequestPrivacyNote({}), file]) {
+      expect(note).not.toMatch(/secure|private|safe/i);
+    }
+  });
+
+  it("states the request's own retention", () => {
+    expect(secretRequestPrivacyNote({ ttlMinutes: 30 })).toContain("for up to 30 minutes");
+    expect(secretRequestPrivacyNote({ ttlMinutes: 60 })).toContain("for up to 1 hour.");
+    expect(secretRequestPrivacyNote({ ttlMinutes: 1440 })).toContain("for up to 24 hours");
+    expect(secretRequestPrivacyNote({ lifetime: "run", ttlMinutes: 30 })).toContain(
+      "until this run ends",
+    );
+    expect(
+      secretRequestPrivacyNote({ delivery: "file", fields: [{ name: "a", label: "A" }] }),
+    ).toContain("unencrypted files");
   });
 });
 

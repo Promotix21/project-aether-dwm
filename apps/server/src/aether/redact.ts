@@ -1,3 +1,5 @@
+import { redactSecretLiterals } from "../secrets/secretLiterals.ts";
+
 export interface SecretPattern {
   readonly id: string;
   readonly label: string;
@@ -72,7 +74,7 @@ const SECRET_PATTERNS: ReadonlyArray<SecretPattern> = [
 ];
 
 export const redact = (text: string): string => {
-  let out = text;
+  let out = redactSecretLiterals(text);
   for (const { id, pattern } of SECRET_PATTERNS) {
     out = out.replace(pattern, `[redacted:${id}]`);
   }

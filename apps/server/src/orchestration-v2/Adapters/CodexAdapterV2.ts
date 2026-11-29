@@ -1,4 +1,5 @@
 import { pipe } from "effect/Function";
+import { withholdSecretToolInput } from "../../secrets/withholdSecretToolInput.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import { brokenRuntimeError } from "../../provider/providerCompatibility.ts";
 import {
@@ -696,7 +697,7 @@ const projectCodexDynamicToolItem = Effect.fn("CodexAdapterV2.projectDynamicTool
     ...(toolSource ? { toolSource } : {}),
     toolName,
     ...(title ? { title } : {}),
-    input: item.arguments,
+    input: withholdSecretToolInput(toolName, item.arguments),
     status: codexItemStatus(item.status).turnItem,
   };
   return output === undefined ? projection : { ...projection, output };

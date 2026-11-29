@@ -11303,8 +11303,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
       const nodeId = existing?.nodeId ?? command.nodeId;
       const now = yield* DateTime.now;
+      // A saved card stays as it is, except that revoking it is recorded once.
+      const revoking = command.revoked === true && existing?.revoked !== true;
       const unchanged =
         existing !== undefined &&
+        !revoking &&
         (existing.secretStatus !== "pending" || command.secretStatus === "pending");
       const pending = command.secretStatus === "pending";
       const turnItem: OrchestrationV2TurnItem = unchanged
@@ -11343,10 +11346,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ...(command.placeholder === undefined ? {} : { placeholder: command.placeholder }),
             ...(command.delivery === undefined ? {} : { delivery: command.delivery }),
             ...(command.fields === undefined ? {} : { fields: command.fields }),
+            ...(command.lifetime === undefined ? {} : { lifetime: command.lifetime }),
+            ...(command.ttlMinutes === undefined ? {} : { ttlMinutes: command.ttlMinutes }),
+            ...(command.revoked === true ? { revoked: true } : {}),
             secretStatus: command.secretStatus,
           };
       if (
         !unchanged &&
+        !revoking &&
         command.secretStatus === "saved" &&
         projection.thread.snoozedUntil != null
       ) {

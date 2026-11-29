@@ -19,20 +19,56 @@ export type SecretRequestItem = Extract<
   { readonly type: "secret_request" }
 >;
 
-/** A `file` request lets the agent's commands read the value, so its card must not promise more. */
+const DEFAULT_TTL_MINUTES = 4 * 60;
+
+/** How long a saved value is kept, as the end of a sentence: "for up to 4 hours". */
+const secretRequestRetention = (
+  item: Pick<SecretRequestItem, "lifetime" | "ttlMinutes">,
+  resolve: MFunctionType,
+) => {
+  if (item.lifetime === "run") return resolve(msg("until this run ends"));
+  const minutes = item.ttlMinutes ?? DEFAULT_TTL_MINUTES;
+  return minutes % 60 === 0
+    ? resolve(
+        msg("for up to {count, plural, one {{count} hour} other {{count} hours}}", {
+          count: minutes / 60,
+        }),
+      )
+    : resolve(
+        msg("for up to {count, plural, one {{count} minute} other {{count} minutes}}", {
+          count: minutes,
+        }),
+      );
+};
+
+/**
+ * Values are plain files on this computer, not encrypted, so the card says who can read them
+ * and for how long instead of promising privacy.
+ */
 export const secretRequestPrivacyNote = (
-  item: Pick<SecretRequestItem, "delivery" | "fields">,
+  item: Pick<SecretRequestItem, "delivery" | "fields" | "lifetime" | "ttlMinutes">,
   resolve: MFunctionType = mFallback,
-) =>
-  item.delivery !== "file"
-    ? resolve(msg("Stored securely, never shown to the agent"))
-    : item.fields === undefined
-      ? resolve(
-          msg("Kept out of chat, in a private file this agent's commands can read for 24 hours"),
-        )
-      : resolve(
-          msg("Kept out of chat, in private files this agent's commands can read for 24 hours"),
-        );
+) => {
+  const retention = secretRequestRetention(item, resolve);
+  if (item.delivery !== "file") {
+    return resolve(
+      msg("Not shown to the agent. Held unencrypted on this computer {retention}.", { retention }),
+    );
+  }
+  return item.fields === undefined
+    ? resolve(
+        msg(
+          "The agent's commands can read this as an unencrypted file on this computer {retention}. Anything they print can end up in the chat.",
+          { retention },
+        ),
+      )
+    : resolve(
+        msg(
+          "The agent's commands can read these as unencrypted files on this computer {retention}. Anything they print can end up in the chat.",
+          { retention },
+        ),
+      );
+};
 const SECRET_REQUEST_DEFAULT_PLACEHOLDER = msg("Paste the secret");
 
 export interface SecretRequestInput {
@@ -124,7 +160,7 @@ export type SecretRequestDisplay =
   | { readonly kind: "pending-elsewhere"; readonly label: string }
   | {
       readonly kind: "answered";
-      readonly outcome: "saved" | "declined" | "ended";
+      readonly outcome: "saved" | "declined" | "ended" | "revoked";
       readonly label: string;
     };
 
@@ -135,7 +171,7 @@ const PENDING_DISPLAY: SecretRequestDisplay = { kind: "pending" };
  * thread (a fork) can only be answered where it was asked.
  */
 export function secretRequestDisplay(
-  item: Pick<SecretRequestItem, "secretStatus">,
+  item: Pick<SecretRequestItem, "secretStatus" | "revoked">,
   visibility: "local" | "inherited" | "synthetic",
   resolve: MFunctionType = mFallback,
 ): SecretRequestDisplay {
@@ -148,11 +184,13 @@ export function secretRequestDisplay(
             label: resolve(msg("Waiting for an answer in the original thread")),
           };
     case "saved":
-      return {
-        kind: "answered",
-        outcome: "saved",
-        label: resolve(msg("Saved securely and kept private")),
-      };
+      return item.revoked === true
+        ? { kind: "answered", outcome: "revoked", label: resolve(msg("Revoked")) }
+        : {
+            kind: "answered",
+            outcome: "saved",
+            label: resolve(msg("Saved on this computer")),
+          };
     case "declined":
       return { kind: "answered", outcome: "declined", label: resolve(msg("Declined")) };
     case "cancelled":
@@ -256,7 +294,14 @@ export type SecretRequestReply =
   | { readonly type: "save"; readonly values: Readonly<Record<string, string>> }
   /** Single-value cards only: the server reads it through `source`. */
   | { readonly type: "reference"; readonly source: SecretRequestSource; readonly reference: string }
-  | { readonly type: "decline" };
+  | { readonly type: "decline" }
+  | { readonly type: "revoke" };
+
+/** A saved card the user can still revoke: not already revoked, and asked in this thread. */
+export const secretRequestRevocable = (
+  item: Pick<SecretRequestItem, "secretStatus" | "revoked">,
+  visibility: "local" | "inherited" | "synthetic",
+) => item.secretStatus === "saved" && item.revoked !== true && visibility === "local";
 
 /** Null until every input has a value, or while a reference is not `source`'s syntax. */
 export function secretRequestAnswerInput(
@@ -265,6 +310,7 @@ export function secretRequestAnswerInput(
 ): SecretRequestAnswerInput | null {
   const base = { threadId: item.threadId, turnItemId: item.id };
   if (answer.type === "decline") return { ...base, answer: { type: "decline" } };
+  if (answer.type === "revoke") return { ...base, answer: { type: "revoke" } };
   if (answer.type === "reference") {
     const reference =
       item.fields === undefined

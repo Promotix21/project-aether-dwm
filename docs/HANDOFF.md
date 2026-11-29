@@ -26,6 +26,7 @@ The owner's real profile is configured with Codex, Claude (claude) and Claude (c
 
 ## Known limitations
 
+- **Credential cards** (`request_secret`): values are unencrypted files readable by the OS user, kept 4 hours by default (`ttlMinutes`, `lifetime: "run"`), revocable from the card, and redacted from Aether's own stores. Provider-owned logs (`~/.claude`, `~/.codex`) are not protected. Plan: `docs/roadmap/credential-hardening-plan.md`; long-term design: `docs/roadmap/credential-broker-prd.md`.
 - **Antigravity**: both accounts signed in and verified live (2026-11-28). Account 1 lists 5 models, account 2 lists 11; Gemini models offer Low/Medium/High (Hydrogen and Neon also Extra) thinking.
 - Claude transcripts do not record which account wrote them, and both of the owner's Claude profiles symlink `projects/` to the shared `~/.claude/projects`, so History shows those sessions under Claude Code without an account. Aether threads do record the account of every turn.
 - Claude sessions load the owner's global plugin MCP servers (about 15–18 sign-in notices per session); Codex loads its global MCP servers.

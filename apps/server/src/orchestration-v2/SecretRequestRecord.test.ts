@@ -284,6 +284,55 @@ it.effect("closes a secret card recorded under an earlier root after a steering 
     assert.equal(cancelled?.nodeId, originalRoot);
     assert.equal(cancelled?.providerTurnId, originalTurnId);
 
+    // A saved card keeps its retention, and revoking it is recorded once without reopening it.
+    const savedCardId = TurnItemId.make("turn-item:secret-request:secret-request-record:saved");
+    const recordSaved = (commandId: string, extra: { readonly revoked?: true } = {}) =>
+      orchestrator.dispatch({
+        type: "secret_request.record",
+        commandId: CommandId.make(commandId),
+        threadId,
+        runId,
+        nodeId: steeredRoot,
+        turnItemId: savedCardId,
+        label: "Reviewer login",
+        reason: "Demo account.",
+        delivery: "file" as const,
+        lifetime: "run" as const,
+        ttlMinutes: 30,
+        ...extra,
+        secretStatus: "saved" as const,
+      });
+    yield* orchestrator.dispatch({
+      type: "secret_request.record",
+      commandId: CommandId.make("secret-request-record:saved-open"),
+      threadId,
+      runId,
+      nodeId: steeredRoot,
+      turnItemId: savedCardId,
+      label: "Reviewer login",
+      reason: "Demo account.",
+      delivery: "file" as const,
+      secretStatus: "pending" as const,
+    });
+    yield* recordSaved("secret-request-record:saved");
+    const saved = yield* readCard(savedCardId);
+    assert.equal(saved?.secretStatus, "saved");
+    assert.equal(saved?.revoked, undefined);
+
+    yield* recordSaved("secret-request-record:revoked", { revoked: true });
+    const revoked = yield* readCard(savedCardId);
+    assert.equal(revoked?.secretStatus, "saved");
+    assert.equal(revoked?.revoked, true);
+    assert.equal(revoked?.ttlMinutes, 30);
+    assert.equal(revoked?.lifetime, "run");
+    assert.equal(revoked?.ordinal, saved?.ordinal);
+
+    yield* recordSaved("secret-request-record:revoked-again", { revoked: true });
+    assert.equal(
+      (yield* readCard(savedCardId))?.updatedAt.toString(),
+      revoked?.updatedAt.toString(),
+    );
+
     // A new card may not be opened under the stale root.
     const stale = yield* Effect.flip(
       record("secret-request-record:stale-open", originalRoot, staleCardId),

@@ -6,6 +6,7 @@ import {
   secretRequestLink,
   secretRequestPrivacyNote,
   secretRequestReference,
+  secretRequestRevocable,
   secretRequestSources,
   secretRequestValue,
   type SecretRequestItem,
@@ -39,7 +40,7 @@ import { Button } from "../../components/ui/Button";
 import { Chip } from "../../components/ui/Chip";
 
 const LOCK_SYMBOL: AppSymbolName = { ios: "lock", android: "lock" };
-const PRIVATE_SYMBOL: AppSymbolName = { ios: "checkmark.shield", android: "lock" };
+const PRIVATE_SYMBOL: AppSymbolName = "info.circle";
 const NO_SOURCES: ReadonlyArray<SecretRequestSource> = [];
 
 export function SecretRequestCard(props: {
@@ -72,7 +73,52 @@ export function SecretRequestCard(props: {
       <Text className="flex-1 font-sans text-sm text-foreground-muted" numberOfLines={2}>
         {item.label} · {display.label}
       </Text>
+      {secretRequestRevocable(item, visibility) ? (
+        <RevokeSecretRequestButton environmentId={props.environmentId} item={item} />
+      ) : null}
     </View>
+  );
+}
+
+function RevokeSecretRequestButton(props: {
+  readonly environmentId: EnvironmentId;
+  readonly item: SecretRequestItem;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const revoke = useAtomCommand(serverEnvironment.answerSecretRequest, {
+    label: "revoke secret request",
+    reportFailure: false,
+    reportDefect: false,
+  });
+  const [revoking, setRevoking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const onRevoke = async () => {
+    const input = secretRequestAnswerInput(props.item, { type: "revoke" });
+    if (input === null || revoking) return;
+    setRevoking(true);
+    setError(null);
+    const result = await revoke({ environmentId: props.environmentId, input }).finally(() =>
+      setRevoking(false),
+    );
+    if (result._tag !== "Success" && !isAtomCommandInterrupted(result)) {
+      setError(secretRequestFailureMessage(squashAtomCommandFailure(result), m));
+    }
+  };
+  return (
+    <>
+      {error !== null ? (
+        <Text className="font-sans text-xs text-destructive" numberOfLines={2}>
+          {error}
+        </Text>
+      ) : null}
+      <Button
+        label={gt("Revoke", { $context: "verb, deletes a saved secret" })}
+        tone="text"
+        disabled={revoking}
+        onPress={() => void onRevoke()}
+      />
+    </>
   );
 }
 
