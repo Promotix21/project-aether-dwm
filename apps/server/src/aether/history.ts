@@ -153,7 +153,7 @@ const isUserNoise = (text: string) =>
 // Aether prepends Brain context, skills or handoff guidance to a prompt; keep only what the user wrote.
 const withoutAetherContext = (text: string) => {
   if (
-    !/^\s*(Project Brain \(Aether|Active Aether skills:|Before modifying files or running project scripts)/.test(
+    !/^\s*(Project Brain \(Aether|Project Brain continuity \(Aether|Workspace of record:|Active Aether skills:|Before modifying files or running project scripts)/.test(
       text,
     )
   )

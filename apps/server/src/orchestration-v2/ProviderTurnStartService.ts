@@ -1397,6 +1397,8 @@ export const layer: Layer.Layer<
           ? yield* aether.value.turnContext({
               projectId: projection.thread.projectId,
               task: providerMessage.text,
+              threadBranch: projection.thread.branch,
+              worktreePath: projection.thread.worktreePath,
             })
           : "";
       const tokenCap = yield* handoffTokenCapConfig.pipe(

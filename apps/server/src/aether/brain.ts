@@ -11,7 +11,7 @@ import type {
 
 import type { RepoAnalysis } from "./repoAnalysis.ts";
 import { redact } from "./redact.ts";
-import { type AetherDb, ftsQuery, newId, nowIso, transaction } from "./store.ts";
+import { type AetherDb, FTS_STOPWORD_SET, ftsQuery, newId, nowIso, transaction } from "./store.ts";
 
 interface MemoryRow {
   id: string;
@@ -87,6 +87,10 @@ export const listMemories = (
   const filters: Array<string> = ["m.project_id = ?"];
   const params: Array<string | number> = [input.projectId];
   if (!input.includeSuperseded) filters.push("m.status = 'current'");
+  if (input.id) {
+    filters.push("m.id = ?");
+    params.push(input.id);
+  }
   if (input.category) {
     filters.push("m.category = ?");
     params.push(input.category);
@@ -179,7 +183,31 @@ export const memoryAction = (db: AetherDb, input: AetherMemoryActionInput) => {
   const now = nowIso();
   const where = "WHERE id = ? AND project_id = ?";
   const args = [input.id, input.projectId] as const;
-  const statements: Record<AetherMemoryActionInput["action"], string> = {
+  const action = input.action;
+  if (action === "supersede") {
+    transaction(db, () => {
+      const replacementId = input.supersededBy;
+      if (!replacementId || replacementId === input.id)
+        throw new Error("Superseding needs a different replacement memory.");
+      const replacement = getMemory(db, input.projectId, replacementId);
+      if (
+        !replacement ||
+        replacement.status !== "current" ||
+        replacement.verification === "rejected"
+      )
+        throw new Error(`Memory ${replacementId} is not a current record in this project.`);
+      const result = db
+        .prepare(
+          "UPDATE memories SET status = 'superseded', superseded_by = ?, pinned = 0, updated_at = ? WHERE id = ? AND project_id = ?",
+        )
+        .run(replacementId, now, input.id, input.projectId);
+      if (result.changes === 0)
+        throw new Error(`Memory ${input.id} does not exist in this project.`);
+      syncFts(db, input.id);
+    });
+    return;
+  }
+  const statements: Record<Exclude<AetherMemoryActionInput["action"], "supersede">, string> = {
     pin: `UPDATE memories SET pinned = 1, updated_at = ? ${where}`,
     unpin: `UPDATE memories SET pinned = 0, updated_at = ? ${where}`,
     verify: `UPDATE memories SET verification = 'verified', updated_at = ? ${where}`,
@@ -189,9 +217,9 @@ export const memoryAction = (db: AetherDb, input: AetherMemoryActionInput) => {
   };
   transaction(db, () => {
     const result =
-      input.action === "delete"
+      action === "delete"
         ? db.prepare(statements.delete).run(...args)
-        : db.prepare(statements[input.action]).run(now, ...args);
+        : db.prepare(statements[action]).run(now, ...args);
     if (result.changes === 0) throw new Error(`Memory ${input.id} does not exist in this project.`);
     syncFts(db, input.id);
   });
@@ -359,6 +387,15 @@ export const retrieveMemories = (
     .slice(0, limit);
 };
 
+const verificationLabel = (memory: AetherMemory) =>
+  memory.verification === "verified"
+    ? "verified"
+    : memory.verification === "evidence"
+      ? "evidence-backed"
+      : memory.originator === "agent"
+        ? "unverified agent record"
+        : "unverified";
+
 export const renderMemoryContext = (
   entries: ReadonlyArray<RetrievedMemory>,
   budgetChars: number,
@@ -372,12 +409,113 @@ export const renderMemoryContext = (
       .slice(0, 2)
       .map((e) => (e.line ? `${e.ref}:${e.line}` : e.ref))
       .join(", ");
-    const body = memory.content.length > 700 ? `${memory.content.slice(0, 699)}…` : memory.content;
-    const block = `- [${memory.category}${memory.verification === "unverified" ? ", unverified" : ""}${memory.pinned ? ", pinned" : ""}] ${memory.title}${evidence ? ` (source: ${evidence})` : ""}\n  ${body.replaceAll("\n", "\n  ")}`;
+    const truncated = memory.content.length > 700;
+    const body = truncated ? `${memory.content.slice(0, 699)}…` : memory.content;
+    const block = `- [${memory.id} · ${memory.category} · ${verificationLabel(memory)}${memory.pinned ? " · pinned" : ""}] ${memory.title}${evidence ? ` (source: ${evidence})` : ""}\n  ${body.replaceAll("\n", "\n  ")}${truncated ? `\n  (truncated; full text: aether_brain_search id="${memory.id}")` : ""}`;
     if (size + block.length > budgetChars) continue;
     size += block.length;
     parts.push(block);
     used.push(entry);
   }
   return { text: parts.join("\n"), used, omitted: entries.length - used.length };
+};
+
+/** Why a record was placed in the continuity slot, which ranking does not decide. */
+export type ContinuityReason = "checkpoint" | "deployment" | "test-evidence";
+
+export interface ContinuityMemory {
+  readonly memory: AetherMemory;
+  readonly reason: ContinuityReason;
+}
+
+// Operational records are recovered only when the task is about that operation.
+const DEPLOYMENT_INTENT =
+  /\b(deploy\w*|releas\w*|publish\w*|ship\w*|roll\s?out|roll\s?back|go\s+live|push\s+live|production|staging|rsync|ssh|hosting)\b/i;
+const VERIFICATION_INTENT = /\b(test\w*|verif\w+|regression|acceptance|qa|evidence|validate\w*)\b/i;
+
+const CHECKPOINT_CANDIDATES = 30;
+const TERM = /[\p{L}\p{N}_]{3,}/gu;
+
+const currentByCategory = (
+  db: AetherDb,
+  projectId: string,
+  category: AetherMemoryCategory,
+  limit: number,
+) =>
+  (
+    db
+      .prepare(
+        "SELECT * FROM memories WHERE project_id = ? AND category = ? AND status = 'current' AND verification != 'rejected' ORDER BY updated_at DESC LIMIT ?",
+      )
+      .all(projectId, category, limit) as unknown as Array<MemoryRow>
+  ).map(toMemory);
+
+/**
+ * Continuity for a fresh provider session or handoff, allocated apart from relevance ranking:
+ * the latest checkpoint that overlaps the task (else the newest one), plus the newest operational
+ * records when the task is about deploying or verifying. Superseded and rejected records never qualify.
+ */
+export const retrieveContinuity = (
+  db: AetherDb,
+  projectId: string,
+  task: string,
+): ReadonlyArray<ContinuityMemory> => {
+  const taskTerms = new Set(
+    (task.toLowerCase().match(TERM) ?? []).filter((term) => !FTS_STOPWORD_SET.has(term)),
+  );
+  const result: Array<ContinuityMemory> = [];
+  const checkpoints = currentByCategory(db, projectId, "session", CHECKPOINT_CANDIDATES);
+  let best: AetherMemory | undefined;
+  let bestOverlap = 0;
+  for (const memory of checkpoints) {
+    const words = new Set(`${memory.title} ${memory.content}`.toLowerCase().match(TERM) ?? []);
+    let overlap = 0;
+    for (const term of taskTerms) if (words.has(term)) overlap++;
+    // Newest first, so a strictly greater overlap is required to displace a more recent checkpoint.
+    if (overlap > bestOverlap) {
+      best = memory;
+      bestOverlap = overlap;
+    }
+  }
+  const checkpoint = best ?? checkpoints[0];
+  if (checkpoint) result.push({ memory: checkpoint, reason: "checkpoint" });
+  if (DEPLOYMENT_INTENT.test(task))
+    for (const memory of currentByCategory(db, projectId, "deployment", 2))
+      result.push({ memory, reason: "deployment" });
+  if (VERIFICATION_INTENT.test(task))
+    for (const memory of currentByCategory(db, projectId, "test-evidence", 1))
+      result.push({ memory, reason: "test-evidence" });
+  return result;
+};
+
+export const CONTINUITY_GUIDANCE =
+  "Project Brain continuity (Aether, provider-independent). Records are listed with IDs. Agent-written records are unverified: newer records, the workspace and the user's current instructions override older ones. If something you need is missing or truncated, call aether_brain_search (by words, or id=\"mem_…\" for the full text) before asking the user to repeat project information. For deployment requests, recover the established project procedure from these records and the repository's deploy docs before asking. Past deployments and past approvals are reference only: they never authorize a new production release. Confirm the exact target, source and approval with the user in this conversation before any deploy.";
+
+/** Fits entries into a separate budget, shrinking later ones before dropping any. */
+export const renderContinuityContext = (
+  entries: ReadonlyArray<ContinuityMemory>,
+  budgetChars: number,
+  perEntryChars = 1800,
+): string => {
+  const parts: Array<string> = [];
+  let remaining = budgetChars;
+  entries.forEach((entry, index) => {
+    const { memory } = entry;
+    const head = `- [${memory.id} · ${memory.category} · ${verificationLabel(memory)} · updated ${memory.updatedAt.slice(0, 10)} · ${entry.reason}] ${memory.title}\n  `;
+    const share = Math.min(perEntryChars, Math.floor(remaining / (entries.length - index)));
+    const hint = `\n  (truncated; full text: aether_brain_search id="${memory.id}")`;
+    // One for the newline joining entries; indentation of continuation lines is counted below.
+    const room = share - head.length - hint.length - 1;
+    if (room < 200) return;
+    const truncated = memory.content.length > room;
+    const raw = truncated ? `${memory.content.slice(0, room - 1)}…` : memory.content;
+    let body = raw.replaceAll("\n", "\n  ");
+    // Indenting adds characters; trim the body, not the hint, to stay inside the share.
+    const over = head.length + body.length + (truncated ? hint.length : 0) + 1 - share;
+    if (over > 0) body = `${body.slice(0, Math.max(0, body.length - over - 1))}…`;
+    const block = `${head}${body}${truncated ? hint : ""}`;
+    parts.push(block);
+    remaining -= block.length + 1;
+  });
+  return parts.join("\n");
 };

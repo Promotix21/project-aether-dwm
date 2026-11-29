@@ -12,9 +12,10 @@ const dependencies = [
 
 const BrainSearchTool = Tool.make("aether_brain_search", {
   description:
-    "Search this project's Aether Project Brain: requirements, decisions, corrections, known issues and past-session recaps, each with its source. Results ranked by relevance, pins and verification; superseded and rejected records are excluded. Verify against the workspace before relying on them.",
+    "Search this project's Aether Project Brain: requirements, decisions, corrections, known issues and past-session recaps, each with its source. Results ranked by relevance, pins and verification; superseded and rejected records are excluded. Pass id (a record ID shown in your context) to read one record in full when it was truncated. Verify against the workspace before relying on them.",
   parameters: Schema.Struct({
-    query: Schema.String,
+    query: Schema.optional(Schema.String),
+    id: Schema.optional(Schema.String),
     limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 30 }))),
   }),
   success: Schema.Struct({
@@ -42,12 +43,13 @@ const BrainSearchTool = Tool.make("aether_brain_search", {
 
 const BrainRecordTool = Tool.make("aether_brain_record", {
   description:
-    "Record a durable project fact you established, such as a decision the user made, a rejected approach, a known issue or pending work, so later sessions on any provider know it. Cite files you checked. Saved as unverified until the user verifies it; never record secrets.",
+    "Record a durable project fact you established, such as a decision the user made, a rejected approach, a known issue or pending work, so later sessions on any provider know it. Cite files you checked. To replace an outdated record, pass its ID as supersedes (it is kept as history and stops being retrieved). Saved as unverified until the user verifies it; never record secrets.",
   parameters: Schema.Struct({
     category: AetherMemoryCategory,
     title: Schema.String,
     content: Schema.String,
     files: Schema.optional(Schema.Array(Schema.String)),
+    supersedes: Schema.optional(Schema.String),
   }),
   success: Schema.Struct({ id: Schema.String, verification: Schema.String }),
   failure: OrchestratorMcpFailure,

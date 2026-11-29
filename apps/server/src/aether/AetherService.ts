@@ -50,10 +50,14 @@ import {
   getProfile,
   listMemories,
   memoryAction,
+  CONTINUITY_GUIDANCE,
+  renderContinuityContext,
   renderMemoryContext,
+  retrieveContinuity,
   retrieveMemories,
   upsertMemory,
 } from "./brain.ts";
+import { workspaceContinuityNote } from "./workspaceContinuity.ts";
 import { graphCounts, queryGraph, rebuildGraph } from "./graph.ts";
 import {
   countHistory,
@@ -94,6 +98,7 @@ const attemptAsync = <A>(body: () => Promise<A>) =>
   Effect.tryPromise({ try: body, catch: toError });
 
 const DEFAULT_CONTEXT_BUDGET = 6_000;
+const CONTINUITY_BUDGET = 4_200;
 
 const defaultHome = defaultHistoryHome().home;
 const HOME_VARIABLES = new Set(["HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "XDG_DATA_HOME"]);
@@ -220,13 +225,18 @@ const make = Effect.gen(function* () {
       ).map((row) => row.label),
     );
 
-  const retrieve = Effect.fn("AetherService.retrieve")(function* (input: AetherRetrieveInput) {
+  const retrieveExcluding = Effect.fn("AetherService.retrieve")(function* (
+    input: AetherRetrieveInput,
+    exclude: ReadonlySet<string>,
+  ) {
     const { workspaceRoot } = yield* project(input.projectId);
     return yield* attempt((): AetherRetrieveResult => {
       const budget = input.budgetChars ?? DEFAULT_CONTEXT_BUDGET;
       const files = input.files ?? [];
       const memories = renderMemoryContext(
-        retrieveMemories(database(), input.projectId, input.task, files),
+        retrieveMemories(database(), input.projectId, input.task, files).filter(
+          (entry) => !exclude.has(entry.memory.id),
+        ),
         Math.floor(budget * 0.6),
       );
       const skills = catalog(input.projectId, workspaceRoot);
@@ -259,6 +269,8 @@ const make = Effect.gen(function* () {
       };
     });
   });
+
+  const retrieve = (input: AetherRetrieveInput) => retrieveExcluding(input, new Set());
 
   return AetherService.of({
     overview: Effect.fn("AetherService.overview")(function* (projectId) {
@@ -516,15 +528,45 @@ const make = Effect.gen(function* () {
         ),
       );
     }),
-    /** Context for a provider turn: empty when the project has no Brain or no skill applies. */
+    /**
+     * Context for a fresh provider session or handoff: continuity records allocated apart from
+     * ranking, the workspace of record, then ranked memories and skills. Empty when the project has none.
+     */
     turnContext: Effect.fn("AetherService.turnContext")(
-      function* (input: { projectId: ProjectId; task: string }) {
-        const result = yield* retrieve({
-          projectId: input.projectId,
-          task: input.task,
-          budgetChars: DEFAULT_CONTEXT_BUDGET,
-        });
-        if (result.context !== "") {
+      function* (input: {
+        projectId: ProjectId;
+        task: string;
+        threadBranch?: string | null;
+        worktreePath?: string | null;
+      }) {
+        const { workspaceRoot } = yield* project(input.projectId);
+        const continuity = yield* attempt(() =>
+          retrieveContinuity(database(), input.projectId, input.task),
+        );
+        const result = yield* retrieveExcluding(
+          {
+            projectId: input.projectId,
+            task: input.task,
+            budgetChars: DEFAULT_CONTEXT_BUDGET,
+          },
+          new Set(continuity.map((entry) => entry.memory.id)),
+        );
+        const continuityText = renderContinuityContext(continuity, CONTINUITY_BUDGET);
+        const context = [
+          continuityText === "" ? "" : `${CONTINUITY_GUIDANCE}\n${continuityText}`,
+          continuityText === "" && result.context === ""
+            ? ""
+            : workspaceContinuityNote({
+                cwd: input.worktreePath ?? workspaceRoot,
+                threadBranch: input.threadBranch,
+                worktreePath: input.worktreePath,
+                texts: continuity.map((entry) => `${entry.memory.title}\n${entry.memory.content}`),
+              }),
+          result.context,
+        ]
+          .filter(Boolean)
+          .join("\n\n");
+        if (context !== "") {
           yield* attempt(() =>
             database()
               .prepare(
@@ -534,13 +576,16 @@ const make = Effect.gen(function* () {
                 input.projectId,
                 nowIso(),
                 redact(input.task.slice(0, 200)),
-                JSON.stringify(result.memories.map((m) => m.title)),
+                JSON.stringify([
+                  ...continuity.map((entry) => entry.memory.title),
+                  ...result.memories.map((m) => m.title),
+                ]),
                 JSON.stringify(result.skills.map((s) => s.id)),
-                result.context.length,
+                context.length,
               ),
           );
         }
-        return result.context;
+        return context;
       },
       Effect.orElseSucceed(() => ""),
     ),
@@ -594,7 +639,12 @@ type Shape = {
   readonly updateControl: (input: AetherControlUpdateInput) => Effect.Effect<void, AetherError>;
   readonly getFallback: (projectId: ProjectId) => Effect.Effect<AetherProjectFallback, AetherError>;
   readonly setFallback: (input: AetherProjectFallback) => Effect.Effect<void, AetherError>;
-  readonly turnContext: (input: { projectId: ProjectId; task: string }) => Effect.Effect<string>;
+  readonly turnContext: (input: {
+    projectId: ProjectId;
+    task: string;
+    threadBranch?: string | null;
+    worktreePath?: string | null;
+  }) => Effect.Effect<string>;
 };
 
 export class AetherService extends Context.Service<AetherService, Shape>()(
