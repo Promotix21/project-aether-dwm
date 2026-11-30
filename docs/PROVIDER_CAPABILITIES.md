@@ -30,3 +30,14 @@ Add instances to `settings.json` under `providerInstances`, or use Settings → 
 ```
 
 A per-instance `environment` entry such as `{ "name": "HOME", "value": "…" }` points a provider at the home that holds its login. Add one instance per account; see [the V1 guide](user/aether-v1.md#accounts).
+
+## Context meter and allowance sources (maintenance `aether/v1.0.2-maint`)
+
+| Provider                  | Context in use / window                                                                                       | Allowance windows                                            | Not shown                                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------- |
+| Claude Code (per account) | Last request's occupancy from the Claude runtime; window from the runtime result, catalog first-turn fallback | SDK usage report: session (5 h), weekly and per-model weekly |                                                                |
+| Codex                     | App-server `thread/tokenUsage/updated` (last request) and `modelContextWindow`                                | `account/rateLimits/read` primary and secondary windows      | Managed sign-in shows none                                     |
+| OpenCode                  | Last step usage at the end of each turn; window from the model's catalog limit                                | OpenCode Go session, weekly and monthly only                 | No percentage when no window is catalogued                     |
+| Antigravity               | Not monitored by Aether                                                                                       | Not monitored by Aether                                      | Shows "Context and subscription limit monitoring unavailable." |
+
+Antigravity makes no quota requests. `antigravityNoQuotaMonitoring.test.ts` fails if its driver or adapter sources start publishing usage limits or naming a Google quota API.

@@ -25,6 +25,7 @@ import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import { Switch } from "../ui/switch";
 import { ThemeLibrary } from "./ThemeSettings";
 import {
@@ -380,6 +381,74 @@ export function AppearanceSettingsPanel() {
                   <SelectItem value="bars">{m(EFFORT_DISPLAY_LABELS.bars)}</SelectItem>
                 </SelectPopup>
               </Select>
+            </div>
+          }
+        />
+        <SettingsRow
+          {...searchableSetting("context-warnings")}
+          description={gt(
+            "Show a quiet notice when a conversation's native context passes these percentages. They are your own prompts to compact or refresh, not accuracy limits.",
+          )}
+          resetAction={
+            !settings.contextWarningsEnabled ||
+            settings.contextWarningAwarenessPercent !==
+              DEFAULT_UNIFIED_SETTINGS.contextWarningAwarenessPercent ||
+            settings.contextWarningRefreshPercent !==
+              DEFAULT_UNIFIED_SETTINGS.contextWarningRefreshPercent ||
+            settings.contextWarningStrongPercent !==
+              DEFAULT_UNIFIED_SETTINGS.contextWarningStrongPercent ? (
+              <SettingResetButton
+                ariaLabel={gt("Reset context warnings to default")}
+                onClick={() =>
+                  updateSettings({
+                    contextWarningsEnabled: DEFAULT_UNIFIED_SETTINGS.contextWarningsEnabled,
+                    contextWarningAwarenessPercent:
+                      DEFAULT_UNIFIED_SETTINGS.contextWarningAwarenessPercent,
+                    contextWarningRefreshPercent:
+                      DEFAULT_UNIFIED_SETTINGS.contextWarningRefreshPercent,
+                    contextWarningStrongPercent:
+                      DEFAULT_UNIFIED_SETTINGS.contextWarningStrongPercent,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {settings.contextWarningsEnabled
+                ? (
+                    [
+                      ["contextWarningAwarenessPercent", gt("Aware at")],
+                      ["contextWarningRefreshPercent", gt("Refresh at")],
+                      ["contextWarningStrongPercent", gt("Strong at")],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <NumberField
+                      key={key}
+                      value={settings[key]}
+                      min={1}
+                      max={99}
+                      step={5}
+                      size="sm"
+                      className="w-24"
+                      aria-label={label}
+                      onValueCommitted={(next) => {
+                        if (next !== null) updateSettings({ [key]: Math.round(next) });
+                      }}
+                    >
+                      <NumberFieldGroup>
+                        <NumberFieldInput aria-label={label} />
+                      </NumberFieldGroup>
+                    </NumberField>
+                  ))
+                : null}
+              <Switch
+                checked={settings.contextWarningsEnabled}
+                onCheckedChange={(checked) =>
+                  updateSettings({ contextWarningsEnabled: Boolean(checked) })
+                }
+                aria-label={gt("Context warnings")}
+              />
             </div>
           }
         />

@@ -5303,6 +5303,138 @@ describe("orchestration v2 provider switching", () => {
   );
 
   it.live(
+    "a context refresh opens a different native session and delivers the continuation packet once",
+    () =>
+      Effect.gen(function* () {
+        const cwd = yield* checkpointWorkspace("context-refresh");
+        const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+        const layerRegistry = ProviderAdapterRegistry.layerFromAdapters([
+          makeTestAdapter({
+            instanceId: CLAUDE_MODEL_SELECTION.instanceId,
+            driver: CLAUDE_DRIVER,
+            capabilities: ClaudeProviderCapabilitiesV2,
+            modelSelection: CLAUDE_MODEL_SELECTION,
+            responseByRunOrdinal: { 1: "Planned the export." },
+            capturedTurns,
+            nativeThreadGeneration: yield* Ref.make(0),
+          }),
+        ]);
+        const threadId = ThreadId.make("thread:context-refresh");
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+          const send = (
+            name: string,
+            options: { readonly freshContext?: boolean; readonly contextRefresh?: boolean } = {},
+          ) =>
+            orchestrator.dispatch({
+              type: "message.dispatch",
+              createdBy: "user",
+              creationSource: "web",
+              commandId: CommandId.make(`command:context-refresh:${name}`),
+              threadId,
+              messageId: MessageId.make(`message:context-refresh:${name}`),
+              text: `Prompt ${name}`,
+              attachments: [],
+              modelSelection: CLAUDE_MODEL_SELECTION,
+              ...options,
+              deliveryIntent: "auto",
+              dispatchMode: { type: "start_immediately" },
+            });
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            createdBy: "user",
+            creationSource: "web",
+            commandId: CommandId.make("command:context-refresh:create"),
+            threadId,
+            projectId: ProjectId.make("project:context-refresh"),
+            title: "Context refresh",
+            modelSelection: CLAUDE_MODEL_SELECTION,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: cwd,
+          });
+          const settle = Effect.gen(function* () {
+            yield* worker.drain();
+            yield* waitForIdle(threadId);
+            yield* worker.drain();
+          });
+          yield* send("alpha");
+          yield* settle;
+          yield* send("clear", { freshContext: true });
+          yield* settle;
+          yield* send("refresh", { freshContext: true, contextRefresh: true });
+          yield* settle;
+          yield* send("after");
+          yield* settle;
+
+          const projection = yield* orchestrator.getThreadProjection(threadId);
+          const turns = yield* Ref.get(capturedTurns);
+          const turnFor = (name: string) =>
+            turns.find((turn) => turn.text.endsWith(`Prompt ${name}`))!;
+
+          // A plain /clear sends nothing from the old conversation.
+          assert.equal(turnFor("clear").text, "Prompt clear");
+          // A refresh runs in a different native session and carries the bounded packet.
+          assert.notEqual(turnFor("refresh").nativeThreadId, turnFor("clear").nativeThreadId);
+          assert.notEqual(turnFor("refresh").providerThreadId, turnFor("alpha").providerThreadId);
+          assert.include(turnFor("refresh").text, "AETHER CONTEXT REFRESH");
+          // Earlier /clear is a boundary the packet respects; only what followed it is carried.
+          assert.include(turnFor("refresh").text, "Prompt clear");
+          assert.notInclude(turnFor("refresh").text, "Prompt alpha");
+          assert.include(turnFor("refresh").text, "not lossless");
+          assert.isTrue(turnFor("refresh").text.endsWith("Prompt refresh"));
+          // The packet is delivered once: the next turn continues the refreshed session.
+          assert.equal(turnFor("after").providerThreadId, turnFor("refresh").providerThreadId);
+          assert.notInclude(turnFor("after").text, "AETHER CONTEXT REFRESH");
+          // The visible thread keeps its history and records the event.
+          const refreshRun = projection.runs.find(
+            (run) => run.userMessageId === "message:context-refresh:refresh",
+          )!;
+          assert.isTrue(refreshRun.contextRefresh);
+          assert.isTrue(
+            projection.turnItems.some(
+              (item) =>
+                item.type === "system_notice" &&
+                item.runId === refreshRun.id &&
+                item.title === "Context refreshed",
+            ),
+          );
+          assert.isTrue(
+            projection.turnItems.some(
+              (item) =>
+                item.type === "user_message" && item.messageId === "message:context-refresh:alpha",
+            ),
+          );
+          assert.isTrue(
+            projection.providerThreads.some(
+              (thread) => thread.id === turnFor("alpha").providerThreadId,
+            ),
+          );
+        }).pipe(
+          Effect.provide(
+            ProviderReplayHarness.layerWithRegistry(
+              {
+                name: "context-refresh",
+                runtimePolicyOverride: {
+                  cwd,
+                  approvalPolicy: "never",
+                  sandboxPolicy: {
+                    type: "readOnly",
+                    access: { type: "fullAccess" },
+                    networkAccess: false,
+                  },
+                },
+              },
+              layerRegistry,
+            ),
+          ),
+        );
+      }),
+  );
+
+  it.live(
     "starts a scheduled fresh run while the previous run's session still has background work",
     () =>
       Effect.gen(function* () {

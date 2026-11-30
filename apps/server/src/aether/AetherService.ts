@@ -538,6 +538,7 @@ const make = Effect.gen(function* () {
         task: string;
         threadBranch?: string | null;
         worktreePath?: string | null;
+        continuation?: string;
       }) {
         const { workspaceRoot } = yield* project(input.projectId);
         const continuity = yield* attempt(() =>
@@ -553,6 +554,7 @@ const make = Effect.gen(function* () {
         );
         const continuityText = renderContinuityContext(continuity, CONTINUITY_BUDGET);
         const context = [
+          input.continuation ?? "",
           continuityText === "" ? "" : `${CONTINUITY_GUIDANCE}\n${continuityText}`,
           continuityText === "" && result.context === ""
             ? ""
@@ -644,6 +646,8 @@ type Shape = {
     task: string;
     threadBranch?: string | null;
     worktreePath?: string | null;
+    /** Deterministic continuation packet for a user-requested context refresh. */
+    continuation?: string;
   }) => Effect.Effect<string>;
 };
 

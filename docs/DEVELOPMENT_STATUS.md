@@ -14,6 +14,11 @@
 | Delegation and workspace             | Upstream `delegate_task` into isolated worktrees (verified live after the fallback); terminal, files, diff and browser preview verified in the installed app.                                                                                                                                                                                      |
 | Desktop and packaging                | DEB and AppImage at version 0.1.14 with built-in skills, Aether identity, telemetry opt-in only, hardware GPU on Pop!_OS. Menu launch, restart and in-place upgrades keep all data.                                                                                                                                                                |
 
+## Maintenance checkpoints
+
+- `aether/v1.0.1-maint`: storage safety, disk guards, delegation limits.
+- `aether/v1.0.2-maint`: live context meter, configurable context warnings and same-thread Refresh Context ([guide](user/context-refresh.md)).
+
 ## Post-V1 backlog (not started, feature freeze)
 
 Kanban and roadmap, Environment Health Center beyond the disk guard (CPU/RAM, ports, processes), extra skill packs, the Granular-style redesign, orchestration enhancements (nesting-depth cap for `delegate_task`, boss-worker UI), preview annotations, quality gates and release governance beyond Security Center readiness, Claude plugin-MCP isolation, and the remaining inherited "T3 Code" copy.

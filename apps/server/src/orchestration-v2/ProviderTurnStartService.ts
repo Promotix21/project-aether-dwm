@@ -59,6 +59,7 @@ import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts"
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import { canForkBusySourceNatively, isActiveRun } from "./CommandPolicy.ts";
 import { contextBoundaryOrdinal, isScheduledFreshRun } from "./contextBoundary.ts";
+import { buildContinuationPacket } from "../aether/contextRefresh.ts";
 import {
   DEFAULT_HANDOFF_TOKEN_CAP,
   handoffTokenCapConfig,
@@ -1392,15 +1393,152 @@ export const layer: Layer.Layer<
         .join("\n\n");
       // Aether: a provider session that starts without native history gets the project's Brain
       // memories and applicable skills, so knowledge survives new sessions and provider switches.
-      const aetherContext =
+      // A user-requested context refresh also carries a deterministic continuation packet, built
+      // from records Aether already holds and delivered once, with this run's fresh native session.
+      const continuationPacket =
+        run.contextRefresh === true &&
+        run.freshContext === true &&
+        providerThread.nativeThreadRef === null
+          ? yield* Effect.gen(function* () {
+              const earlierRuns = projection.runs.filter(
+                (candidate) => candidate.ordinal < run.ordinal,
+              );
+              const previousRun = earlierRuns.findLast((candidate) => candidate.startedAt !== null);
+              const previousThread = projection.providerThreads.find(
+                (candidate) => candidate.id === previousRun?.providerThreadId,
+              );
+              const usage =
+                previousThread === undefined
+                  ? undefined
+                  : latestNativeContextUsage(projection, previousThread)?.usage;
+              // The latest /clear or refresh bounds what this packet may carry. A schedule's fresh run
+              // is a side conversation, so it does not bound the thread.
+              const scheduledMessageIds = new Set(
+                projection.messages
+                  .filter((message) => message.scheduledTaskId !== undefined)
+                  .map((message) => message.id),
+              );
+              const boundary = Math.max(
+                0,
+                ...earlierRuns
+                  .filter(
+                    (candidate) =>
+                      candidate.freshContext === true &&
+                      candidate.startedAt !== null &&
+                      !scheduledMessageIds.has(candidate.userMessageId),
+                  )
+                  .map((candidate) => candidate.ordinal),
+              );
+              const sinceBoundary = earlierRuns.filter(
+                (candidate) => candidate.ordinal >= boundary,
+              );
+              // The first run holds the objective; the newest ones hold the latest work. Bounded read.
+              const wanted = [
+                ...sinceBoundary.slice(0, 1),
+                ...sinceBoundary.slice(Math.max(1, sinceBoundary.length - 40)),
+              ];
+              const { turnItems } = yield* projectionStore
+                .getThreadRecords(projection.thread.id, ["turnItems"], {
+                  turnItemRunIds: wanted.map((candidate) => candidate.id),
+                })
+                .pipe(Effect.orElseSucceed(() => ({ turnItems: [] })));
+              return {
+                previousThread,
+                packet: buildContinuationPacket({
+                  items: turnItems.toSorted((left, right) => left.ordinal - right.ordinal),
+                  messageText: new Map(projection.messages.map((item) => [item.id, item.text])),
+                  cwd: projection.thread.worktreePath ?? "the project root",
+                  branch: projection.thread.branch,
+                  worktreePath: projection.thread.worktreePath,
+                  previous: {
+                    provider: String(previousRun?.modelSelection.instanceId ?? "unknown"),
+                    model: previousRun?.modelSelection.model ?? "unknown",
+                    usedTokens: usage?.usedTokens ?? null,
+                    maxTokens: usage?.maxTokens ?? null,
+                  },
+                }),
+              };
+            })
+          : undefined;
+      const aetherTurnContext =
         Option.isSome(aether) && (providerThread.nativeThreadRef === null || handoffs.length > 0)
           ? yield* aether.value.turnContext({
               projectId: projection.thread.projectId,
               task: providerMessage.text,
               threadBranch: projection.thread.branch,
               worktreePath: projection.thread.worktreePath,
+              ...(continuationPacket === undefined
+                ? {}
+                : { continuation: continuationPacket.packet.text }),
             })
           : "";
+      // The packet still travels when Project Brain context is unavailable.
+      const aetherContext =
+        aetherTurnContext === "" && continuationPacket !== undefined
+          ? continuationPacket.packet.text
+          : aetherTurnContext;
+      if (continuationPacket !== undefined) {
+        const noticeAt = yield* DateTime.now;
+        const noticeId = idAllocator.derive.runSignalTurnItem({
+          runId,
+          signal: "context-refresh",
+        });
+        const previousNativeId = continuationPacket.previousThread?.nativeThreadRef?.nativeId;
+        const notice: OrchestrationV2TurnItem = {
+          id: noticeId,
+          threadId: projection.thread.id,
+          runId,
+          nodeId: rootNode.id,
+          providerThreadId: providerThread.id,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal: yield* turnItemPositions.allocate({
+            threadId: projection.thread.id,
+            turnItemId: noticeId,
+            runId,
+            runOrdinal: run.ordinal,
+            placement: "run_start",
+          }),
+          status: "completed",
+          title: "Context refreshed",
+          startedAt: noticeAt,
+          completedAt: noticeAt,
+          updatedAt: noticeAt,
+          type: "system_notice",
+          message: [
+            "Context refreshed: a new native session starts here and this thread's transcript stays intact.",
+            `Delivered a bounded continuation packet of about ${aetherContext.length.toLocaleString("en-US")} characters (${estimateTextTokens(aetherContext).toLocaleString("en-US")} estimated input tokens) from ${continuationPacket.packet.turnCount} earlier turn${continuationPacket.packet.turnCount === 1 ? "" : "s"}. It is not lossless.`,
+            continuationPacket.previousThread === undefined ||
+            continuationPacket.previousThread.id === providerThread.id
+              ? "No earlier native session was found to compare."
+              : `Previous native session${previousNativeId === undefined ? "" : ` ${previousNativeId.slice(0, 12)}`} is kept for history; this run uses a different one.`,
+          ].join(" "),
+        };
+        yield* eventSink
+          .writeIfRunCurrent({
+            threadId: run.threadId,
+            runId,
+            activeAttemptId: attempt.id,
+            expectedStatus: "starting",
+            events: [
+              {
+                id: yield* idAllocator.allocate.event({ threadId: projection.thread.id }),
+                type: "turn-item.updated" as const,
+                threadId: projection.thread.id,
+                runId: run.id,
+                providerInstanceId: run.providerInstanceId,
+                occurredAt: noticeAt,
+                payload: notice,
+              },
+            ],
+          })
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Could not record the context refresh notice", { cause }),
+            ),
+          );
+      }
       const tokenCap = yield* handoffTokenCapConfig.pipe(
         Effect.orElseSucceed(() => DEFAULT_HANDOFF_TOKEN_CAP),
       );

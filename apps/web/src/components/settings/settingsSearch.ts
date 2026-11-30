@@ -412,6 +412,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("reasoning effort thinking bars graph word label level composer")],
   },
   {
+    id: "context-warnings",
+    title: msg("Context warnings"),
+    to: "/settings/appearance",
+    searchTerms: [msg("context window usage percent threshold refresh compact warning toast")],
+  },
+  {
     id: "math-rendering",
     title: msg("Render math"),
     to: "/settings/appearance",

@@ -48,6 +48,7 @@ import {
   ArrowRightLeftIcon,
   ArrowRightIcon,
   EraserIcon,
+  RefreshCwIcon,
   GitForkIcon,
   MessageSquareIcon,
 } from "lucide-react";
@@ -643,9 +644,13 @@ function EnvironmentHandoffRow({
 }
 
 /** Marks where `/clear` or an automation started a new provider session in this thread. */
-export function FreshSessionRow() {
+export function FreshSessionRow({ contextRefresh = false }: { readonly contextRefresh?: boolean }) {
   const gt = useGT();
-  return <TimelineSystemDivider label={gt("New session")} icon={EraserIcon} />;
+  return contextRefresh ? (
+    <TimelineSystemDivider label={gt("Context refreshed")} icon={RefreshCwIcon} />
+  ) : (
+    <TimelineSystemDivider label={gt("New session")} icon={EraserIcon} />
+  );
 }
 
 /** A same-harness model or effort change. Shows only what changed. */

@@ -63,9 +63,15 @@ import { resolveWorktreeRepositorySelection } from "@t3tools/client-runtime/stat
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import type { UsageLimitSourceSnapshots } from "@t3tools/contracts";
 import { feedbackBannerItem } from "./chat/ComposerFeedback";
-import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
+import { contextRefreshBannerItem, freshSessionBannerItem } from "./chat/ComposerFreshSession";
+import { ComposerContextIndicator } from "./chat/ComposerContextIndicator";
 import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
-import { armFreshSession, disarmFreshSession, useFreshSessionArmed } from "./chat/freshSessionArms";
+import {
+  armFreshSession,
+  disarmFreshSession,
+  useContextRefreshArmed,
+  useFreshSessionArmed,
+} from "./chat/freshSessionArms";
 import { cancelHeldComposerSend, useComposerSendHeld } from "./chat/preparingComposerImages";
 import { useUsageLimitsPanel } from "./chat/useUsageLimitsPanel";
 import { useWorktreeSetup } from "./chat/useWorktreeSetup";
@@ -2693,6 +2699,7 @@ export default function ChatView(props: ChatViewProps) {
     activeMessageCount > 0 && serverConfig?.environment.capabilities.freshContext === true;
   const freshSessionArmed = useFreshSessionArmed(routeThreadKey);
   const freshSessionPending = freshSessionAvailable && freshSessionArmed;
+  const contextRefreshArmed = useContextRefreshArmed(routeThreadKey);
   // The context window is the current conversation's, so neither a handoff destination nor
   // the fresh session armed by /clear inherits it.
   const resumeCompactionTokens =
@@ -2745,6 +2752,10 @@ export default function ChatView(props: ChatViewProps) {
   };
   const toggleKeepFullHistoryStable = useStableCallback(toggleKeepFullHistory);
   const armFreshSessionStable = useStableCallback(() => armFreshSession(routeThreadKey));
+  const refreshContextStable = useStableCallback(() =>
+    armFreshSession(routeThreadKey, { contextRefresh: true }),
+  );
+  const cancelContextRefreshStable = useStableCallback(() => disarmFreshSession(routeThreadKey));
   const handleRestoreThreadBranch = () => {
     if (!canWriteSourceControl) return;
     if (gitStatusQuery.data?.hasWorkingTreeChanges) {
@@ -2858,7 +2869,12 @@ export default function ChatView(props: ChatViewProps) {
     // An approval's feedback goes to that approval; the armed session waits for the next message.
     const freshSessionItems =
       freshSessionPending && activePendingApproval === null
-        ? [freshSessionBannerItem(() => disarmFreshSession(routeThreadKey), messages)]
+        ? [
+            (contextRefreshArmed ? contextRefreshBannerItem : freshSessionBannerItem)(
+              () => disarmFreshSession(routeThreadKey),
+              messages,
+            ),
+          ]
         : [];
     const heldSendItems = composerSendHeld
       ? [
@@ -3261,6 +3277,27 @@ export default function ChatView(props: ChatViewProps) {
   const sendPreviewAnnotationStable = useStableCallback(sendPreviewAnnotation);
   const onComposerResumeStable = useStableCallback(onResume);
   const onComposerCompactContextStable = useStableCallback(onCompactContext);
+  const contextIndicator =
+    activeProviderInstanceId === null || activeThread === undefined || !isServerThread ? null : (
+      <ComposerContextIndicator
+        threadKey={routeThreadKey}
+        sessionKey={`${activeProviderInstanceId}:${activeProviderThread?.id ?? "none"}`}
+        driver={selectedProviderEntry?.driverKind ?? null}
+        providerLabel={selectedProviderEntry?.displayName ?? String(activeProviderInstanceId)}
+        model={providerSubagentModelLabel}
+        effortLabel={providerSubagentEffortLabel}
+        snapshot={activeContextWindow}
+        limits={selectedProviderEntry?.snapshot.usageLimits}
+        isWorking={isWorking}
+        workStartedAt={activeWorkStartedAt}
+        refreshArmed={contextRefreshArmed}
+        refreshAvailable={freshSessionCommandAvailable && canOperateThread}
+        compactAvailable={!compactThreadUnavailable}
+        onRefresh={refreshContextStable}
+        onCancelRefresh={cancelContextRefreshStable}
+        onCompact={onComposerCompactContextStable}
+      />
+    );
   // Read from the projection the footer renders, so the scroll below sees the new message.
   const pendingGuestMessageIds =
     serverProjection?.thread.guestShare?.messages.flatMap((message) =>
@@ -3964,6 +4001,7 @@ export default function ChatView(props: ChatViewProps) {
                                 onFreshSession={
                                   freshSessionCommandAvailable ? armFreshSessionStable : undefined
                                 }
+                                contextIndicator={contextIndicator}
                                 onUsageLimitsCommand={
                                   usageLimitsOffered &&
                                   usageLimitsKey !== null &&

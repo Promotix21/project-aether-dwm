@@ -413,7 +413,23 @@ export const VoiceTranscriptionDestination = Schema.Union([
 ]);
 export type VoiceTranscriptionDestination = typeof VoiceTranscriptionDestination.Type;
 
+/** Operational context-utilization thresholds, in percent. They are user-tuned prompts, not accuracy limits. */
+export const ContextWarningPercent = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: 99 }),
+);
+export const DEFAULT_CONTEXT_WARNING_PERCENTS = { awareness: 40, refresh: 60, strong: 80 } as const;
+
 export const ClientSettingsSchema = Schema.Struct({
+  contextWarningsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  contextWarningAwarenessPercent: ContextWarningPercent.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_CONTEXT_WARNING_PERCENTS.awareness)),
+  ),
+  contextWarningRefreshPercent: ContextWarningPercent.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_CONTEXT_WARNING_PERCENTS.refresh)),
+  ),
+  contextWarningStrongPercent: ContextWarningPercent.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_CONTEXT_WARNING_PERCENTS.strong)),
+  ),
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
   ),
@@ -2187,6 +2203,10 @@ export function requiredScopesForProjectMutation(
 }
 
 export const ClientSettingsPatch = Schema.Struct({
+  contextWarningsEnabled: Schema.optionalKey(Schema.Boolean),
+  contextWarningAwarenessPercent: Schema.optionalKey(ContextWarningPercent),
+  contextWarningRefreshPercent: Schema.optionalKey(ContextWarningPercent),
+  contextWarningStrongPercent: Schema.optionalKey(ContextWarningPercent),
   notificationMode: Schema.optionalKey(NotificationMode),
   inAppNotificationsEnabled: Schema.optionalKey(Schema.Boolean),
   diffColorScheme: Schema.optionalKey(DiffColorScheme),
