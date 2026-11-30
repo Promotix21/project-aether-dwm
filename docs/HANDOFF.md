@@ -1,6 +1,6 @@
 # Aether development handoff
 
-Branch `aether/main`, V1 tag `aether/v1.0.0` (run `git log -1 --oneline` for the head). The rollback tag `aether/upstream-baseline` is pinned to `38aaacd480fe4dba82d71fa7fe565cce15a7858f`, and `upstream` points to the original T3 Code repository. Requirements: [product spec](PRODUCT_SPEC.md) and [security controls](SECURITY_CONTROLS.md). Status: [development status](DEVELOPMENT_STATUS.md). Results: [test report](TEST_REPORT.md), [providers](PROVIDER_CAPABILITIES.md), [feature matrix](FEATURE_MATRIX.md). All commits are local; nothing has been pushed or deployed. Git identity is repo-local `rajthecypher`.
+Branch `aether/main`, V1 tag `aether/v1.0.0` (run `git log -1 --oneline` for the head). The rollback tag `aether/upstream-baseline` is pinned to `38aaacd480fe4dba82d71fa7fe565cce15a7858f`, and `upstream` points to the original T3 Code repository. Requirements: [product spec](PRODUCT_SPEC.md) and [security controls](SECURITY_CONTROLS.md). Status: [development status](DEVELOPMENT_STATUS.md). Results: [test report](TEST_REPORT.md), [providers](PROVIDER_CAPABILITIES.md), [feature matrix](FEATURE_MATRIX.md). Branches and tags are pushed to the private repository `Promotix21/aether` (`origin`, default branch `aether/main`); release `aether/v0.1.14` carries the installers. Releases are installed by hand with `dpkg -i`; nothing is auto-deployed. Git identity is repo-local `rajthecypher`.
 
 ## State at V1
 
