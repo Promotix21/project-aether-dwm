@@ -89,4 +89,12 @@ export const aether = {
     label: "environment-data:aether:fallback:set",
     tag: WS_METHODS.aetherFallbackSet,
   }),
+  browseStatus: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:aether:browse:status",
+    tag: WS_METHODS.aetherBrowseStatus,
+  }),
+  browseReconnect: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:aether:browse:reconnect",
+    tag: WS_METHODS.aetherBrowseReconnect,
+  }),
 };

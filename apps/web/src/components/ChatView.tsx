@@ -64,6 +64,7 @@ import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import type { UsageLimitSourceSnapshots } from "@t3tools/contracts";
 import { feedbackBannerItem } from "./chat/ComposerFeedback";
 import { contextRefreshBannerItem, freshSessionBannerItem } from "./chat/ComposerFreshSession";
+import { ComposerBrowseIndicator } from "./chat/ComposerBrowseIndicator";
 import { ComposerContextIndicator } from "./chat/ComposerContextIndicator";
 import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
 import {
@@ -3279,24 +3280,30 @@ export default function ChatView(props: ChatViewProps) {
   const onComposerCompactContextStable = useStableCallback(onCompactContext);
   const contextIndicator =
     activeProviderInstanceId === null || activeThread === undefined || !isServerThread ? null : (
-      <ComposerContextIndicator
-        threadKey={routeThreadKey}
-        sessionKey={`${activeProviderInstanceId}:${activeProviderThread?.id ?? "none"}`}
-        driver={selectedProviderEntry?.driverKind ?? null}
-        providerLabel={selectedProviderEntry?.displayName ?? String(activeProviderInstanceId)}
-        model={providerSubagentModelLabel}
-        effortLabel={providerSubagentEffortLabel}
-        snapshot={activeContextWindow}
-        limits={selectedProviderEntry?.snapshot.usageLimits}
-        isWorking={isWorking}
-        workStartedAt={activeWorkStartedAt}
-        refreshArmed={contextRefreshArmed}
-        refreshAvailable={freshSessionCommandAvailable && canOperateThread}
-        compactAvailable={!compactThreadUnavailable}
-        onRefresh={refreshContextStable}
-        onCancelRefresh={cancelContextRefreshStable}
-        onCompact={onComposerCompactContextStable}
-      />
+      <>
+        <ComposerBrowseIndicator
+          environmentId={environmentId}
+          sessionKey={`${activeProviderInstanceId}:${activeProviderThread?.id ?? "none"}`}
+        />
+        <ComposerContextIndicator
+          threadKey={routeThreadKey}
+          sessionKey={`${activeProviderInstanceId}:${activeProviderThread?.id ?? "none"}`}
+          driver={selectedProviderEntry?.driverKind ?? null}
+          providerLabel={selectedProviderEntry?.displayName ?? String(activeProviderInstanceId)}
+          model={providerSubagentModelLabel}
+          effortLabel={providerSubagentEffortLabel}
+          snapshot={activeContextWindow}
+          limits={selectedProviderEntry?.snapshot.usageLimits}
+          isWorking={isWorking}
+          workStartedAt={activeWorkStartedAt}
+          refreshArmed={contextRefreshArmed}
+          refreshAvailable={freshSessionCommandAvailable && canOperateThread}
+          compactAvailable={!compactThreadUnavailable}
+          onRefresh={refreshContextStable}
+          onCancelRefresh={cancelContextRefreshStable}
+          onCompact={onComposerCompactContextStable}
+        />
+      </>
     );
   // Read from the projection the footer renders, so the scroll below sees the new message.
   const pendingGuestMessageIds =

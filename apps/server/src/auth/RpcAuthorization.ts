@@ -207,6 +207,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.aetherSkillsActivate]: AuthOrchestrationReadScope,
   [WS_METHODS.aetherSecurityOverview]: AuthOrchestrationReadScope,
   [WS_METHODS.aetherFallbackGet]: AuthOrchestrationReadScope,
+  [WS_METHODS.aetherBrowseStatus]: AuthOrchestrationReadScope,
+  [WS_METHODS.aetherBrowseReconnect]: AuthOrchestrationOperateScope,
   [WS_METHODS.aetherBrainOnboard]: AuthOrchestrationOperateScope,
   [WS_METHODS.aetherBrainUpsert]: AuthOrchestrationOperateScope,
   [WS_METHODS.aetherBrainAction]: AuthOrchestrationOperateScope,

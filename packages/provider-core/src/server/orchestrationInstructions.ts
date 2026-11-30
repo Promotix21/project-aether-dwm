@@ -27,6 +27,9 @@ Ordinary coding tasks need no T3 tools.
 
 - Answer data with a trend or comparison with a chart and show any visual the user asks for here: pass an HTML file path or inline HTML to \`html_preview\`, then \`html_render\`. A screenshot on disk or a text description doesn't show it. Never start a server for it. Page tools write only on user request. Never use them to show results. Asked for an image to post, send or use elsewhere: a \`.png\` file and its path, never \`html_render\`.
 - Never use \`preview_*\` unasked to verify or show your own edit. Use them when the current request asks for browser work, including recording edits, or names a page or tab. Don't repeat preview calls from an earlier turn. Public pages: web fetch or search unless browser work was asked; then preview tools only, no web fetch. Close a tab you opened before you reply, unless the user asked for it or uses it.`,
+  `### Browsers
+
+Two browsers exist; pick by task. \`preview_*\` (T3 Preview) is for localhost, dev servers, UI inspection and responsive checks; it has no sign-ins. The \`browse\` MCP tools (\`status\`, \`tabs\`, \`execute\`: the owner's real signed-in Chrome) are for Shopify Admin, production CMSs, dashboards and anything behind a login. If a task needs the signed-in browser and the \`browse\` tools are missing or \`aether_browse_status\` is not \`ready\`, stop and tell the user to press Reconnect in Aether; never substitute T3 Preview for an authenticated site. Drive only tabs \`browse\` lists; never read, copy or print cookies, tokens or storage.`,
 ];
 
 export const T3_CODE_ORCHESTRATION_INSTRUCTIONS = `

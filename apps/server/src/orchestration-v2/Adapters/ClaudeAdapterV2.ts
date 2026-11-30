@@ -171,6 +171,11 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
+import {
+  BROWSE_MCP_SERVER_NAME,
+  browseMcpSpec,
+  type BrowseSpawnSpec,
+} from "@t3tools/provider-core/server/browseMcp";
 import { snapshotMcpApp } from "../../mcpApps/McpAppSnapshot.ts";
 import {
   claudeProgramReader,
@@ -2914,6 +2919,8 @@ export function claudeMcpQueryOverrides(input: {
   readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
   readonly readOnlySandbox: boolean;
   readonly allowedTools?: ReadonlyArray<string>;
+  /** Aether-managed OpenCode Browse, registered for every account regardless of its HOME. */
+  readonly browse?: BrowseSpawnSpec | null;
 }): {
   readonly allowedTools?: ReadonlyArray<string>;
   readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
@@ -2936,6 +2943,16 @@ export function claudeMcpQueryOverrides(input: {
         },
         timeout: CLAUDE_T3_MCP_TOOL_TIMEOUT_MS,
       },
+      ...(input.browse == null
+        ? {}
+        : {
+            [BROWSE_MCP_SERVER_NAME]: {
+              type: "stdio" as const,
+              command: input.browse.command,
+              args: [...input.browse.args],
+              env: { ...input.browse.env },
+            },
+          }),
     },
   };
 }
@@ -14136,6 +14153,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             );
           const mcpOverrides = claudeMcpQueryOverrides({
             mcpSession,
+            browse: browseMcpSpec(),
             readOnlySandbox:
               sandboxPolicyKindForClaudeRuntimePolicy(turnInput.runtimePolicy) === "readOnly",
             ...(queryPolicy.allowedTools === undefined

@@ -2997,6 +2997,8 @@ export const layerWsRpc = (
         [WS_METHODS.aetherSecurityUpdateControl]: (input) => aether.updateControl(input),
         [WS_METHODS.aetherFallbackGet]: (input) => aether.getFallback(input.projectId),
         [WS_METHODS.aetherFallbackSet]: (input) => aether.setFallback(input),
+        [WS_METHODS.aetherBrowseStatus]: () => aether.browseStatus(),
+        [WS_METHODS.aetherBrowseReconnect]: () => aether.browseReconnect(),
         [WS_METHODS.pullRequestsReviewGuide]: (input) =>
           withPullRequestViewer(input, reviewGuides.get(input)),
         [WS_METHODS.pullRequestsGenerateReviewGuide]: (input) =>

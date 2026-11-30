@@ -757,6 +757,32 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
     browserToolsAvailable: true,
   });
 
+  it("registers the shared Browse server for the account regardless of its HOME", () => {
+    const threadId = ThreadId.make("thread-claude-browse");
+    const browse = {
+      command: "/home/owner/.local/bin/browse",
+      args: ["mcp"],
+      env: { HOME: "/home/owner" },
+    };
+    const overrides = ClaudeAdapterV2.claudeMcpQueryOverrides({
+      mcpSession: mcpSessionFor(threadId),
+      readOnlySandbox: false,
+      browse,
+    });
+    assert.deepEqual(overrides.mcpServers?.browse, { type: "stdio", ...browse });
+    assert.isFalse(
+      overrides.allowedTools?.some((tool) => tool.startsWith("mcp__browse")) ?? false,
+      "Browse calls keep their normal approval prompts",
+    );
+    assert.isUndefined(
+      ClaudeAdapterV2.claudeMcpQueryOverrides({
+        mcpSession: undefined,
+        readOnlySandbox: false,
+        browse,
+      }).mcpServers,
+    );
+  });
+
   it("pre-approves only read-only t3-code tools in a read-only sandbox", () => {
     const threadId = ThreadId.make("thread-claude-mcp-read-only");
     const mcpSession = mcpSessionFor(threadId);

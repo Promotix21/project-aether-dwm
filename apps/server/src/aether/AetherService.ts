@@ -4,6 +4,7 @@ import * as NodePath from "node:path";
 
 import {
   AetherError,
+  type AetherBrowseStatus,
   type AetherControlUpdateInput,
   type AetherGraph,
   type AetherHistoryIndexResult,
@@ -85,6 +86,7 @@ import {
   updateSkillState,
 } from "./skills.ts";
 import { redact } from "./redact.ts";
+import { sharedBrowseSupervisor } from "./browse.ts";
 import { type AetherDb, nowIso, openAetherDb } from "./store.ts";
 
 const isAetherError = Schema.is(AetherError);
@@ -532,6 +534,12 @@ const make = Effect.gen(function* () {
      * Context for a fresh provider session or handoff: continuity records allocated apart from
      * ranking, the workspace of record, then ranked memories and skills. Empty when the project has none.
      */
+    browseStatus: Effect.fn("AetherService.browseStatus")(function* () {
+      return yield* browseProbe(() => sharedBrowseSupervisor().status());
+    }),
+    browseReconnect: Effect.fn("AetherService.browseReconnect")(function* () {
+      return yield* browseProbe(() => sharedBrowseSupervisor().reconnect());
+    }),
     turnContext: Effect.fn("AetherService.turnContext")(
       function* (input: {
         projectId: ProjectId;
@@ -594,6 +602,15 @@ const make = Effect.gen(function* () {
   });
 });
 
+const browseProbe = (run: () => Promise<AetherBrowseStatus>) =>
+  Effect.tryPromise({
+    try: run,
+    catch: (cause) =>
+      new AetherError({
+        reason: `Browse check failed: ${cause instanceof Error ? cause.message : String(cause)}`,
+      }),
+  });
+
 type Shape = {
   readonly overview: (projectId: ProjectId) => Effect.Effect<AetherOverview, AetherError>;
   readonly onboard: (projectId: ProjectId) => Effect.Effect<AetherOnboardResult, AetherError>;
@@ -641,6 +658,8 @@ type Shape = {
   readonly updateControl: (input: AetherControlUpdateInput) => Effect.Effect<void, AetherError>;
   readonly getFallback: (projectId: ProjectId) => Effect.Effect<AetherProjectFallback, AetherError>;
   readonly setFallback: (input: AetherProjectFallback) => Effect.Effect<void, AetherError>;
+  readonly browseStatus: () => Effect.Effect<AetherBrowseStatus, AetherError>;
+  readonly browseReconnect: () => Effect.Effect<AetherBrowseStatus, AetherError>;
   readonly turnContext: (input: {
     projectId: ProjectId;
     task: string;

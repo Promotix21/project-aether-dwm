@@ -1,4 +1,9 @@
 import { pipe } from "effect/Function";
+import {
+  BROWSE_MCP_SERVER_NAME,
+  browseMcpSpec,
+  type BrowseSpawnSpec,
+} from "@t3tools/provider-core/server/browseMcp";
 import { withholdSecretToolInput } from "../../secrets/withholdSecretToolInput.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import { brokenRuntimeError } from "../../provider/providerCompatibility.ts";
@@ -1718,18 +1723,21 @@ function codexStdioMcpServerNames(mcpServers: unknown): ReadonlyArray<string> {
     .map(([name]) => name);
 }
 
-function codexThreadRuntimeParams(input: {
+export function codexThreadRuntimeParams(input: {
   readonly threadId: ThreadId | null;
   readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
   readonly stdioMcpServers?: ReadonlyArray<string>;
   readonly modelSelection?: { readonly model: string };
   readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+  /** Aether-managed OpenCode Browse, pinned to the host HOME for every Codex account. */
+  readonly browse?: BrowseSpawnSpec | null;
 }): {
   readonly cwd?: string;
   readonly model?: string;
   readonly config: Readonly<Record<string, Schema.Json>>;
 } {
   const { mcpSession } = input;
+  const browse = input.browse === undefined ? browseMcpSpec() : input.browse;
   const t3Server =
     mcpSession === undefined
       ? undefined
@@ -1755,6 +1763,15 @@ function codexThreadRuntimeParams(input: {
                 input.threadId,
               ]),
             ),
+          }),
+      ...(browse == null
+        ? {}
+        : {
+            [`mcp_servers.${BROWSE_MCP_SERVER_NAME}`]: {
+              command: browse.command,
+              args: [...browse.args],
+              env: { ...browse.env },
+            },
           }),
       ...(t3Server === undefined
         ? {}

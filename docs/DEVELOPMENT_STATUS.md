@@ -18,6 +18,7 @@
 
 - `aether/v1.0.1-maint`: storage safety, disk guards, delegation limits.
 - `aether/v1.0.2-maint`: live context meter, configurable context warnings and same-thread Refresh Context ([guide](user/context-refresh.md)).
+- `aether/v1.0.3-maint`: provider-independent OpenCode Browse registration, host-HOME pinning, status indicator with bounded reconnect ([guide](user/signed-in-browser.md)).
 
 ## Post-V1 backlog (not started, feature freeze)
 

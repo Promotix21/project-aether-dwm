@@ -122,3 +122,18 @@ Fixtures and the real orchestrator with fake adapters unless marked live. No liv
 - **Static:** typecheck 0 errors (contracts, client-runtime, server, web); format, lint and knip clean via the commit hook; i18n check passes.
 - **Not run:** the full `check:changed` test list (memory), a live provider turn through the installed app, and a measurement of real-session packet size.
 - **Build:** DEB and AppImage 0.1.14 in `/data/projects/aether-build/release`, `SHA256SUMS` updated. The installed app was running and was not restarted; installation is pending.
+
+## OpenCode Browse integration verification (`aether/v1.0.3-maint`, 2026-11-30)
+
+**Root cause (live, 2026-11-30):** `browse status` under `HOME=~/.claude-hiraya` answered `401 Missing or invalid browse relay token`; under `HOME=/home/rajthecypher` it reported relay running, extension connected, one tab. Each HOME has its own `~/.local/share/browse/relay-token` and pairing (three tokens existed), the relay port is fixed, and only Codex had `browse` registered (`~/.config/browse/settings.json` lists one agent).
+
+**Automated (no browser, no model):**
+
+- `aether/browse.test.ts` 16/16: HOME pinning and relocation filtering, unrelated secrets not passed to browse, binary lookup skips `xdg-open`, identical spec for every provider, status mapping carries no tab URL, title or token, relay restart and bounded retries (stops at 3, manual Reconnect resets), Chrome-disconnected never restarts the relay, the guidance reaches Claude, ACP, Codex and OpenCode prompts and forbids silent T3 Preview fallback.
+- Claude overrides (registered as stdio `browse`, not pre-approved, absent without a T3 session) and Codex per-thread config: `ClaudeAdapterV2.test.ts` and `CodexBrowse.test.ts` 524/524 together; `CodexAdapterV2.test.ts` 240/240; OpenCode adapter 118/118 and replay fixtures plus `OpenCode2AdapterV2.test.ts` 227/227; `AntigravityAdapterV2.test.ts` passes.
+- Regression: RpcAuthorization, ProviderSwitch, ProviderTurnStartService and ContextHandoffService 158/158 (Project Brain continuity unchanged); `src/aether` and `src/mcp` suites with the refreshed `agentContextBudget.json` (Claude +639 B, Codex +637 B, tool list +526 B) 626/626; contracts 223/223; `ChatView.browser` and `ComposerContextIndicator.browser` 26/26; `browseIndicator.logic` 2/2.
+- Static: typecheck clean for contracts, provider-core, provider-opencode, web; server reports only existing Effect suggestions; i18n check passes (new strings are English in other locales); format and lint clean.
+
+**Live (real relay 0.1.5 and real Chrome extension, read-only):** from a shell with the wrong HOME, `makeBrowseSupervisor().status()` returned `ready`, Chrome on pop-os, 1 tab; the pinned stdio server (`browse mcp`) listed `browse, execute, status, tabs`. No tab was driven and no secret was read.
+
+**Not live-verified:** a real provider turn through the rebuilt app for each of Claude, Codex, Antigravity and OpenCode, account switching in the app, Chrome disconnect and reconnect, an Aether restart, and Refresh Context with Browse. The relay is held by a running Codex session, so it was deliberately not restarted. Antigravity agy accepting an injected stdio server is unconfirmed live. Paid prompt evals (`evals/mcp-tool-use`) for the new guidance were not run.

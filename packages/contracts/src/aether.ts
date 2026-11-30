@@ -488,6 +488,38 @@ export const AetherProjectFallback = Schema.Struct({
 });
 export type AetherProjectFallback = typeof AetherProjectFallback.Type;
 
+/**
+ * Aether-managed OpenCode Browse (authenticated real-Chrome automation). Deliberately carries no
+ * cookies, tokens, relay secrets or tab URLs: only whether the shared relay and extension are up.
+ */
+export const AetherBrowseState = Schema.Literals([
+  "ready",
+  "no-browser",
+  "relay-stopped",
+  "not-installed",
+  "error",
+]);
+export type AetherBrowseState = typeof AetherBrowseState.Type;
+
+export const AetherBrowseStatus = Schema.Struct({
+  state: AetherBrowseState,
+  /** Operator-readable cause and next step; never contains credentials. */
+  detail: Schema.String,
+  version: Schema.NullOr(Schema.String),
+  /** Names of connected browsers (e.g. "Chrome on pop-os"). */
+  browsers: Schema.Array(Schema.String),
+  /** Tabs the agent is currently authorized to drive. */
+  tabCount: Schema.Number,
+  /** Home directory the shared relay state lives under, identical for every provider session. */
+  hostHome: Schema.String,
+  checkedAt: Schema.String,
+  /** Consecutive automatic reconnect attempts made since the last healthy check. */
+  reconnectAttempts: Schema.Number,
+  /** True when automatic reconnection stopped; a manual Reconnect is needed. */
+  reconnectExhausted: Schema.Boolean,
+});
+export type AetherBrowseStatus = typeof AetherBrowseStatus.Type;
+
 export class AetherError extends Schema.TaggedError<AetherError>()("AetherError", {
   reason: Schema.String,
 }) {

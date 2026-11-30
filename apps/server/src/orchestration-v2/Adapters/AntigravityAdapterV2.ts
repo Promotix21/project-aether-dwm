@@ -5,6 +5,11 @@ import {
   type OrchestrationV2ProviderCapabilities,
   type ProviderSetupError,
 } from "@t3tools/contracts";
+import {
+  BROWSE_MCP_SERVER_NAME,
+  browseMcpSpec,
+  type BrowseSpawnSpec,
+} from "@t3tools/provider-core/server/browseMcp";
 import type { SelfInvocation } from "@t3tools/shared/nodeRuntime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -151,6 +156,14 @@ interface AntigravityFlavorServices {
   readonly host: ProviderHost.ProviderHost["Service"];
 }
 
+/** The ACP stdio form of the shared Browse registration. */
+const browseAcpServer = (spec: BrowseSpawnSpec) => ({
+  name: BROWSE_MCP_SERVER_NAME,
+  command: spec.command,
+  args: [...spec.args],
+  env: Object.entries(spec.env).map(([name, value]) => ({ name, value })),
+});
+
 export function makeAntigravityAcpAdapterFlavor(
   options: AntigravityAdapterV2Options & AntigravityFlavorServices,
 ): AcpAdapterV2Flavor {
@@ -160,11 +173,25 @@ export function makeAntigravityAcpAdapterFlavor(
   const makeRuntime = Effect.fn("AntigravityAdapterV2.makeRuntime")(
     function* (input: AcpAdapterV2RuntimeInput) {
       const scope = yield* Scope.fork(yield* Effect.scope);
+      const browse = browseMcpSpec();
+      // The ACP runtime sends one list (acp, http or stdio) by capability; stdio entries are valid
+      // in each, so Browse rides all three and survives whichever one agy selects.
+      const withBrowse = <T>(servers: ReadonlyArray<T> | undefined): ReadonlyArray<T> | undefined =>
+        browse === null || servers === undefined || servers.length === 0
+          ? servers
+          : [...servers, browseAcpServer(browse) as unknown as T];
       const runtime = yield* options
         .withProcess(
           Scope.close(scope, Exit.void),
           options.makeRuntime({
             ...input,
+            mcpServers: withBrowse(input.mcpServers) ?? input.mcpServers,
+            ...(input.acpMcpServers === undefined
+              ? {}
+              : { acpMcpServers: withBrowse(input.acpMcpServers) ?? input.acpMcpServers }),
+            ...(input.httpMcpServers === undefined
+              ? {}
+              : { httpMcpServers: withBrowse(input.httpMcpServers) ?? input.httpMcpServers }),
             clientFileReads: true,
             sessionSystemPromptAppend: PULL_REQUEST_LINKING_INSTRUCTIONS,
           }),

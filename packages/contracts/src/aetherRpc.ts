@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 
 import {
+  AetherBrowseStatus,
   AetherControlUpdateInput,
   AetherError,
   AetherFindingUpdateInput,
@@ -58,6 +59,8 @@ export const AETHER_WS_METHODS = {
   aetherSecurityUpdateControl: "aether.security.updateControl",
   aetherFallbackGet: "aether.fallback.get",
   aetherFallbackSet: "aether.fallback.set",
+  aetherBrowseStatus: "aether.browse.status",
+  aetherBrowseReconnect: "aether.browse.reconnect",
 } as const;
 
 const error = Schema.Union([AetherError, EnvironmentAuthorizationError]);
@@ -141,4 +144,14 @@ export const AETHER_RPCS = [
     error,
   }),
   Rpc.make(M.aetherFallbackSet, { payload: AetherProjectFallback, success: Schema.Void, error }),
+  Rpc.make(M.aetherBrowseStatus, {
+    payload: Schema.Struct({}),
+    success: AetherBrowseStatus,
+    error,
+  }),
+  Rpc.make(M.aetherBrowseReconnect, {
+    payload: Schema.Struct({}),
+    success: AetherBrowseStatus,
+    error,
+  }),
 ] as const;

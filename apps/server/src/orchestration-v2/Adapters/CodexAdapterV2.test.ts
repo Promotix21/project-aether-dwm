@@ -91,6 +91,9 @@ const isProviderAdapterEventStreamError = Schema.is(
 );
 const encodeUnknownJson = Schema.encodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 
+// Keep launch-config assertions independent of whether this machine has OpenCode Browse installed.
+process.env.AETHER_BROWSE_BIN = "/nonexistent/aether-browse";
+
 describe("CodexAdapterV2 context usage", () => {
   it("uses the current context rather than cumulative processed tokens", () => {
     const usage = CodexAdapterV2.codexProviderTurnTokenUsage(

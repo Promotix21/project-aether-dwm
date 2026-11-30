@@ -83,4 +83,31 @@ const SkillReadTool = Tool.make("aether_skill_read", {
   .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
-export const AetherToolkit = Toolkit.make(BrainSearchTool, BrainRecordTool, SkillReadTool);
+const BrowseStatusTool = Tool.make("aether_browse_status", {
+  description:
+    "Check the owner's signed-in Chrome (OpenCode Browse) that Aether shares across providers. Call it before authenticated browser work, and after a provider or account switch. `ready` means the browse tools can drive the listed browser; any other state means authenticated work must stop and the user should press Reconnect in Aether. It never returns cookies, tokens or tab URLs, and it never falls back to T3 Preview.",
+  success: Schema.Struct({
+    state: Schema.String,
+    ready: Schema.Boolean,
+    detail: Schema.String,
+    browsers: Schema.Array(Schema.String),
+    tabCount: Schema.Number,
+    next: Schema.String,
+  }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Title, "Check the signed-in browser")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+export const AetherToolkit = Toolkit.make(
+  BrainSearchTool,
+  BrainRecordTool,
+  SkillReadTool,
+  BrowseStatusTool,
+);

@@ -58,6 +58,7 @@ import * as Stream from "effect/Stream";
 
 import { brokenVersionDetail } from "@t3tools/provider-core/server/compatibility";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import { BROWSE_MCP_SERVER_NAME, browseMcpSpec } from "@t3tools/provider-core/server/browseMcp";
 import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
@@ -1099,6 +1100,20 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
           hasT3Mcp,
           mcpSession?.capabilities?.has("device") === true,
         );
+        const browse = connection.external ? null : browseMcpSpec();
+        if (hasT3Mcp && browse !== null) {
+          // Same shared Browse registration as every other provider; failure must not block the turn.
+          yield* OpenCodeRuntime.runOpenCodeSdk("mcp.add", () =>
+            client.mcp.add({
+              name: BROWSE_MCP_SERVER_NAME,
+              config: {
+                type: "local",
+                command: [browse.command, ...browse.args],
+                environment: { ...browse.env },
+              },
+            }),
+          ).pipe(Effect.ignore);
+        }
         if (hasT3Mcp) {
           yield* OpenCodeRuntime.runOpenCodeSdk("mcp.add", () =>
             client.mcp.add({

@@ -11,6 +11,10 @@
       "types": "./src/modelShortName.ts",
       "import": "./src/modelShortName.ts"
     },
+    "./server/browseMcp": {
+      "types": "./src/server/browseMcp.ts",
+      "import": "./src/server/browseMcp.ts"
+    },
     "./server/adapterDriver": {
       "types": "./src/server/adapterDriver.ts",
       "import": "./src/server/adapterDriver.ts"

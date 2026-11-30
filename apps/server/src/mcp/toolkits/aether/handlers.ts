@@ -95,6 +95,23 @@ const handlers = {
       return { name: skill.name, description: skill.description, instructions: body };
     }),
   ),
+  aether_browse_status: McpToolAccess.readsAsCaller(() =>
+    Effect.gen(function* () {
+      const aether = yield* aetherService;
+      const status = yield* aether.browseStatus().pipe(Effect.mapError(failed));
+      const ready = status.state === "ready";
+      return {
+        state: status.state,
+        ready,
+        detail: status.detail,
+        browsers: status.browsers,
+        tabCount: status.tabCount,
+        next: ready
+          ? "Use the browse tools (status, tabs, execute) for authenticated sites; use preview_* only for localhost and UI checks."
+          : "Do not use T3 Preview for authenticated sites. Tell the user the signed-in browser is unavailable and to press Reconnect in Aether.",
+      };
+    }),
+  ),
 } satisfies McpToolAccess.Handlers<typeof AetherToolkit.tools>;
 
 export const layer = McpToolAccess.toLayer(AetherToolkit, handlers);
