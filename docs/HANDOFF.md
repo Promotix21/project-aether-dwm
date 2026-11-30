@@ -15,7 +15,7 @@ Branch `aether/main`, V1 tag `aether/v1.0.0` (run `git log -1 --oneline` for the
 ## Install, launch, rebuild
 
 ```sh
-sudo dpkg -i /data/projects/aether-build/release/Aether-0.1.13-amd64.deb     # or run Aether-0.1.13-x86_64.AppImage
+sudo dpkg -i /data/projects/aether-build/release/Aether-0.1.14-amd64.deb     # or run Aether-0.1.14-x86_64.AppImage
 # Launch: Activities → "Aether (Beta)", or `aether-workspace`. Data: ~/.aether-workspace (kept on upgrade/uninstall).
 # Rebuild (vp on PATH, staging on /data, ~5 min):
 PATH="$PWD/node_modules/.bin:$PATH" CARGO_NET_RETRY=10 TMPDIR=/data/projects/aether-build/tmp \
@@ -35,6 +35,6 @@ The owner's real profile is configured with Codex, Claude (claude) and Claude (c
 - `delegate_task` is capped at depth 3 and 12 active tasks (`AETHER_DELEGATION_MAX_DEPTH`, `AETHER_DELEGATION_MAX_ACTIVE`, `apps/server/src/aether/delegationLimits.ts`).
 - Storage: Settings → Maintenance → Storage & Cleanup (scan, then clean). Free-space guard in `apps/server/src/aether/diskGuard.ts` (worktree creation and setup scripts). Upstream #25843 and #9085 are only partly fixed upstream: orphaned worktrees and worktrees of archived threads deleted from the web are listed, never removed. That matches the "never delete uncertain data" rule.
 - `storageCleanup.test.ts` "on a git worktree's dev home, a custom worktrees folder ends kept" fails on this checkout with and without Aether changes (environment-dependent dev-home detection).
-- Product name "Aether (Beta)" at version 0.1.13 (upstream version line); the V1 checkpoint is the git tag.
+- Product name "Aether (Beta)" at version 0.1.14 (upstream version line); the V1 checkpoint is the git tag.
 - 5 dependency advisories remain open ([SECURITY_TRIAGE.md](SECURITY_TRIAGE.md)). OSV-Scanner sends package names and versions to osv.dev; Semgrep fetches `p/default` with metrics off.
 - 24 `scripts/build-desktop-artifact.test.ts` failures pre-date Aether (upstream assertions and macOS fixtures).

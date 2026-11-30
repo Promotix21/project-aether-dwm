@@ -5,9 +5,9 @@ Aether is a desktop workspace for Codex, Claude Code, Google Antigravity and Ope
 ## Install and launch
 
 ```sh
-sudo dpkg -i /data/projects/aether-build/release/Aether-0.1.13-amd64.deb
+sudo dpkg -i /data/projects/aether-build/release/Aether-0.1.14-amd64.deb
 # or run the portable build directly:
-/data/projects/aether-build/release/Aether-0.1.13-x86_64.AppImage
+/data/projects/aether-build/release/Aether-0.1.14-x86_64.AppImage
 ```
 
 Launch from **Activities → Aether (Beta)**, or run `aether-workspace`. Your data lives in `~/.aether-workspace` and survives upgrades: install a newer `.deb` over the old one. To uninstall, run `sudo apt remove aether-workspace`. Your data stays in place.
