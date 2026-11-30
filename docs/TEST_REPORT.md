@@ -107,3 +107,18 @@ Automated checks this milestone:
 - **Exact WebXCommerce replay** against a snapshot of the live Brain (deleted afterwards): before, the deployment record ranked 7th and was cut by the memory budget; after, `mem_9dd6…` (newest design checkpoint) and `mem_f8280…` (deployment procedure, `rsync -rtOc`, backup, sha256) arrive, and the workspace note names the nested checkout and its branch. The stale "NOT yet deployed" record is superseded by ID.
 - **Packaged app:** `scripts/smoke-desktop-app.ts` on the 0.1.14 binary launched in a throwaway home, migrated an older-schema database and rendered the seeded thread. The installed app then started on the owner's profile with all data intact (4 projects, 14 threads, 55 runs, 15 Brain memories, 7 secret entries).
 - **Not run:** paid-model evaluations for the changed agent-facing text (`evals/mcp-tool-use`), and a UI-driven live provider switch or credential card in the installed app.
+
+## Context meter and Refresh Context verification (`aether/v1.0.2-maint`, 2026-11-30)
+
+Fixtures and the real orchestrator with fake adapters unless marked live. No live model turn and no quota use.
+
+- **Packet builder** (`aether/contextRefresh.test.ts`, 3/3): keeps the objective, latest instructions, unfinished plan steps, edited files and failing checks; skips slash commands; deterministic and bounded; says what it cut. Cap 6,500 characters, about 1.6k input tokens, sent with the next message only.
+- **Warning logic** (`contextMonitor.logic.test.ts`, 8/8): default and custom thresholds, one warning per rising level, re-armed by compaction, reset by a new native session, silent when disabled.
+- **Indicator** (`ComposerContextIndicator.browser.test.tsx`, 3/3, real Chromium): measured context and Session and Weekly rows; refresh disabled while working; Antigravity shows only the unavailable notice. Confirm is driven by keyboard because the confirm button's click stays unstable while the dialog animates.
+- **Refresh through the orchestrator** (`ProviderSwitch.integration.test.ts`, 110/110 including the new case): a refresh run opens a different provider and native thread, carries the packet once, a plain `/clear` carries nothing, the next turn does not repeat it, earlier messages and provider threads remain, and a `Context refreshed` notice is recorded. An earlier `/clear` bounds the packet.
+- **Provider metrics:** ClaudeAdapterV2 521/521 with the runtime-first window; Codex, OpenCode and Antigravity are unchanged and read through the existing snapshot.
+- **Antigravity** (`antigravityNoQuotaMonitoring.test.ts`, 12/12): no usage limits and no Google quota API names in its driver or adapter sources.
+- **No regression:** ProviderTurnStartService 108/108, ContextHandoffService 9/9, fallback policy, fallback worker and usage-limit recovery 19/19, aether 32/32, ChatView browser 23/23 plus handoff and model-pick 4/4, React compiler coverage 1,544/1,544, contracts 67/67.
+- **Static:** typecheck 0 errors (contracts, client-runtime, server, web); format, lint and knip clean via the commit hook; i18n check passes.
+- **Not run:** the full `check:changed` test list (memory), a live provider turn through the installed app, and a measurement of real-session packet size.
+- **Build:** DEB and AppImage 0.1.14 in `/data/projects/aether-build/release`, `SHA256SUMS` updated. The installed app was running and was not restarted; installation is pending.
