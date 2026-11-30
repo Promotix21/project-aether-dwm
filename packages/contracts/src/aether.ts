@@ -133,6 +133,8 @@ export type AetherOnboardResult = typeof AetherOnboardResult.Type;
 
 export const AetherMemoryListInput = Schema.Struct({
   projectId: ProjectId,
+  /** Exact record, as cited in injected context. */
+  id: Schema.optional(Schema.String),
   query: Schema.optional(Schema.String),
   category: Schema.optional(AetherMemoryCategory),
   includeSuperseded: Schema.optional(Schema.Boolean),
@@ -161,7 +163,9 @@ export type AetherMemoryUpsertInput = typeof AetherMemoryUpsertInput.Type;
 export const AetherMemoryActionInput = Schema.Struct({
   projectId: ProjectId,
   id: Schema.String,
-  action: Schema.Literals(["pin", "unpin", "verify", "reject", "restore", "delete"]),
+  action: Schema.Literals(["pin", "unpin", "verify", "reject", "restore", "delete", "supersede"]),
+  /** For `supersede`: the current record in this project that replaces `id`. */
+  supersededBy: Schema.optional(Schema.String),
 });
 export type AetherMemoryActionInput = typeof AetherMemoryActionInput.Type;
 

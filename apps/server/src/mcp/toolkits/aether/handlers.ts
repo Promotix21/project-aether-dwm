@@ -27,13 +27,21 @@ const callerProject = readThread().pipe(
   Effect.map(({ projection }) => projection.thread.projectId),
 );
 
+const truncate = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+
 const handlers = {
   aether_brain_search: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
       const projectId = yield* callerProject;
       const aether = yield* aetherService;
       const result = yield* aether
-        .listMemories({ projectId, query: input.query, limit: input.limit ?? 10 })
+        .listMemories({
+          projectId,
+          ...(input.query ? { query: input.query } : {}),
+          ...(input.id ? { id: input.id } : {}),
+          limit: input.limit ?? 10,
+        })
         .pipe(Effect.mapError(failed));
       return {
         memories: result.memories
@@ -42,8 +50,7 @@ const handlers = {
             id: memory.id,
             category: memory.category,
             title: memory.title,
-            content:
-              memory.content.length > 1500 ? `${memory.content.slice(0, 1499)}…` : memory.content,
+            content: truncate(memory.content, input.id ? 8000 : 1500),
             verification: memory.verification,
             sources: memory.evidence
               .slice(0, 4)
@@ -63,6 +70,7 @@ const handlers = {
           title: input.title,
           content: input.content,
           originator: "agent",
+          ...(input.supersedes ? { supersedes: input.supersedes } : {}),
           evidence: (input.files ?? []).slice(0, 12).map((ref) => ({ kind: "file" as const, ref })),
         })
         .pipe(Effect.mapError(failed));

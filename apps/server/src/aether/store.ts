@@ -148,11 +148,21 @@ export const hash = (...parts: ReadonlyArray<string>) =>
 export const nowIso = () => new Date().toISOString();
 
 /** Turns free text into an FTS5 query of quoted prefix terms, so user input is never FTS syntax. */
+// Words that match nearly every record once prefix-expanded; they carry no retrieval signal.
+export const FTS_STOPWORD_SET: ReadonlySet<string> = new Set(
+  "a an and are as at be but by can cant do does for from had has have how i if in into is it its me my no not of on or our so that the their them then there these they this to up us was we were what when where which who why will with would you your am im ive dont wont just now also than too very".split(
+    " ",
+  ),
+);
+
 export const ftsQuery = (text: string): string | null => {
-  const terms = (text.toLowerCase().match(/[\p{L}\p{N}_]{2,}/gu) ?? []).slice(0, 24);
+  const terms = (text.toLowerCase().match(/[\p{L}\p{N}_]{2,}/gu) ?? [])
+    .filter((term) => !FTS_STOPWORD_SET.has(term))
+    .slice(0, 24);
   if (terms.length === 0) return null;
+  // Short terms match whole words only; a two-letter prefix would match half the vocabulary.
   return Array.from(new Set(terms))
-    .map((term) => `"${term}"*`)
+    .map((term) => (term.length < 4 ? `"${term}"` : `"${term}"*`))
     .join(" OR ");
 };
 
