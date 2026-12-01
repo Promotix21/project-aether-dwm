@@ -17,6 +17,11 @@ release/
 release-mock/
 .t3
 .aether-workspace
+.aether-credentials
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
 .idea/
 apps/web/.playwright
 apps/web/playwright-report

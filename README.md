@@ -1,5 +1,7 @@
 # Aether
 
+Canonical repository: **https://github.com/Promotix21/project-aether-dwm** (stable branch `main`, upstream T3 Code remote `upstream`).
+
 Aether is an independent, local-first workspace for software projects and coding agents. Its goal is to keep a project's work and decisions available as developers move between agent providers.
 
 This development foundation derives from T3 Code. It uses the upstream provider adapters, logical threads, Git integration, terminal support, and durable orchestration. See the [foundation audit](docs/UPSTREAM_AUDIT.md) and [feature matrix](docs/FEATURE_MATRIX.md) for verified capabilities and remaining work.

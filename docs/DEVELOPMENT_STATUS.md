@@ -1,6 +1,8 @@
 # Aether development status
 
-**Version 1 is complete** (local tag `aether/v1.0.0`, 2026-11-28) and under feature freeze. Further work comes only from daily-use feedback. Each row says what exists and how it was verified; results are in [TEST_REPORT.md](TEST_REPORT.md).
+Canonical repository: https://github.com/Promotix21/project-aether-dwm (`origin`, stable branch `main`). Workflow: [GIT_WORKFLOW.md](GIT_WORKFLOW.md).
+
+**Version 1 is complete** (tag `aether/v1.0.0`, 2026-11-28) and under feature freeze. Further work comes only from daily-use feedback. Each row says what exists and how it was verified; results are in [TEST_REPORT.md](TEST_REPORT.md).
 
 | Area                                 | State at V1                                                                                                                                                                                                                                                                                                                                        |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,12 +1,14 @@
 # Aether development handoff
 
-Branch `aether/main`, V1 tag `aether/v1.0.0` (run `git log -1 --oneline` for the head). The rollback tag `aether/upstream-baseline` is pinned to `38aaacd480fe4dba82d71fa7fe565cce15a7858f`, and `upstream` points to the original T3 Code repository. Requirements: [product spec](PRODUCT_SPEC.md) and [security controls](SECURITY_CONTROLS.md). Status: [development status](DEVELOPMENT_STATUS.md). Results: [test report](TEST_REPORT.md), [providers](PROVIDER_CAPABILITIES.md), [feature matrix](FEATURE_MATRIX.md). Branches and tags are pushed to the private repository `Promotix21/aether` (`origin`, default branch `aether/main`); release `aether/v0.1.14` carries the installers. Releases are installed by hand with `dpkg -i`; nothing is auto-deployed. Git identity is repo-local `rajthecypher`.
+Stable branch `main`; V1 tag `aether/v1.0.0` (run `git log -1 --oneline` for the head). The rollback tag `aether/upstream-baseline` is pinned to `38aaacd480fe4dba82d71fa7fe565cce15a7858f`, and `upstream` points to the original T3 Code repository. Requirements: [product spec](PRODUCT_SPEC.md) and [security controls](SECURITY_CONTROLS.md). Status: [development status](DEVELOPMENT_STATUS.md). Results: [test report](TEST_REPORT.md), [providers](PROVIDER_CAPABILITIES.md), [feature matrix](FEATURE_MATRIX.md).
+
+The canonical public repository is **https://github.com/Promotix21/project-aether-dwm** (`origin`). `upstream` is the T3 Code repository. Release `aether/v0.1.14` carries the installers; checkpoint tags `aether/v1.0.x-maint` mark V1 maintenance work. Releases are installed by hand with `dpkg -i`; nothing is auto-deployed. Git identity is repository-local and is not published. Workstation-specific details (provider logins, verification state, evidence directories, build outputs) stay outside this repository.
 
 ## State at V1
 
 - **Aether service** (`apps/server/src/aether/`): Project Brain, history index, Skill Library, Security Center and knowledge graph over its own `aether.sqlite` in the server state dir, separate from upstream's `statev2.sqlite`. Schema changes bump `SCHEMA_VERSION` in `store.ts`. Wire contracts: `packages/contracts/src/aether.ts`, `aetherRpc.ts`.
 - **Accounts are provider instances.** Upstream's `providerInstances` (id, display name, accent color, environment, enabled, driver config) already models Provider → Account → Model; Aether adds no parallel account system. Fallback chains, usage-limit episodes, handoffs and provider sessions are keyed by instance id, so one account's limit or sign-in failure never marks its siblings unavailable.
-- **Claude HOME profiles**: an instance `HOME` environment variable selects a profile home the same way the owner's `claude-h`/`claude-d` wrappers do. The driver resolves `~/.claude` and `~/.claude.json` against that `HOME` (`claudeAccountHome` in `provider/claudeResetCredits.ts`), so continuation group, capabilities cache, account config and usage directory are per account. Different accounts never resume each other's native sessions; switching uses the portable context handoff.
+- **Claude HOME profiles**: an instance `HOME` environment variable selects a profile home the same way a per-account wrapper script does. The driver resolves `~/.claude` and `~/.claude.json` against that `HOME` (`claudeAccountHome` in `provider/claudeResetCredits.ts`), so continuation group, capabilities cache, account config and usage directory are per account. Different accounts never resume each other's native sessions; switching uses the portable context handoff.
 - **Antigravity accounts**: each instance gets its own `GEMINI_HOME` under `<state>/providers/antigravity/<sha256(instanceId)>` with file-stored sign-in (`antigravityAuthSupport.ts`). agy 1.5 keeps its own login in a single OS keyring entry and has no profile flag, so the owner's terminal `agy` login is neither reused nor touched; each Aether account signs in once through **Sign in**.
 - **Context delivery**: `ProviderTurnStartService` asks `AetherService.turnContext` when a session has no native history or a handoff is pending. `carriesPendingContext` must include it.
 - **Context meter and Refresh Context** (`aether/v1.0.2-maint`): `ComposerContextIndicator` reads the existing snapshot (`deriveLatestContextWindowSnapshot`) and the instance's `usageLimits`; Antigravity is hard-coded to the unavailable notice. Refresh arms the upstream `/clear` fresh session with `contextRefresh: true` on the send. `ProviderTurnStartService` then builds `buildContinuationPacket` (`aether/contextRefresh.ts`, deterministic, 6,500 characters) from the thread's stored items since the last boundary, passes it through `AetherService.turnContext({continuation})`, and writes a `Context refreshed` `system_notice`. The packet is delivered only while the run's provider thread has no native ref, so it reaches one session once. Warning thresholds are client settings (`contextWarning*`).
@@ -17,20 +19,25 @@ Branch `aether/main`, V1 tag `aether/v1.0.0` (run `git log -1 --oneline` for the
 ## Install, launch, rebuild
 
 ```sh
-sudo dpkg -i /data/projects/aether-build/release/Aether-0.1.14-amd64.deb     # or run Aether-0.1.14-x86_64.AppImage
+# Release artifacts are built outside the repository; substitute your own directory.
+sudo dpkg -i "$AETHER_RELEASE_DIR/Aether-0.1.14-amd64.deb"     # or run Aether-0.1.14-x86_64.AppImage
 # Launch: Activities → "Aether (Beta)", or `aether-workspace`. Data: ~/.aether-workspace (kept on upgrade/uninstall).
-# Rebuild (vp on PATH, staging on /data, ~5 min):
-PATH="$PWD/node_modules/.bin:$PATH" CARGO_NET_RETRY=10 TMPDIR=/data/projects/aether-build/tmp \
-  node scripts/build-desktop-artifact.ts --platform linux --target AppImage --arch x64 --output-dir /data/projects/aether-build/release
+# Rebuild (vp on PATH, staging outside the repository, ~5 min):
+PATH="$PWD/node_modules/.bin:$PATH" CARGO_NET_RETRY=10 TMPDIR="$AETHER_BUILD_TMP" \
+  node scripts/build-desktop-artifact.ts --platform linux --target AppImage --arch x64 --output-dir "$AETHER_RELEASE_DIR"
 ```
 
-The owner's real profile is configured with Codex, Claude (claude) and Claude (claude-d), OpenCode, and Antigravity Google accounts 1 and 2 (sign-in pending). Verification state lives in `/data/projects/aether-desktop-verify/home` (use as `T3CODE_HOME`, drive over `--remote-debugging-port`); never point a server at `~/.t3/userdata`. Evidence: `/data/projects/aether-evidence/` (`milestone-05-v1/`, `v1-accounts/`).
+A configured profile typically has Codex, two Claude accounts, OpenCode and two Antigravity Google accounts. Isolated verification state belongs in a throwaway `T3CODE_HOME` outside this repository; never point a server at `~/.t3/userdata`. Test evidence is kept locally, not committed.
+
+## Repository workflow and recovery
+
+See [GIT_WORKFLOW.md](GIT_WORKFLOW.md) for branch, commit, checkpoint, publication and fresh-clone recovery procedures.
 
 ## Known limitations
 
 - **Credential cards** (`request_secret`): values are unencrypted files readable by the OS user, kept 4 hours by default (`ttlMinutes`, `lifetime: "run"`), revocable from the card, and redacted from Aether's own stores. Provider-owned logs (`~/.claude`, `~/.codex`) are not protected. Plan: `docs/roadmap/credential-hardening-plan.md`; long-term design: `docs/roadmap/credential-broker-prd.md`.
 - **Antigravity**: both accounts signed in and verified live (2026-11-28). Account 1 lists 5 models, account 2 lists 11; Gemini models offer Low/Medium/High (Hydrogen and Neon also Extra) thinking.
-- Claude transcripts do not record which account wrote them, and both of the owner's Claude profiles symlink `projects/` to the shared `~/.claude/projects`, so History shows those sessions under Claude Code without an account. Aether threads do record the account of every turn.
+- Claude transcripts do not record which account wrote them, and both configured Claude profiles symlink `projects/` to the shared `~/.claude/projects`, so History shows those sessions under Claude Code without an account. Aether threads do record the account of every turn.
 - Claude sessions load the owner's global plugin MCP servers (about 15–18 sign-in notices per session); Codex loads its global MCP servers.
 - About 140 inherited "T3 Code" strings remain in rarely seen remote/Connect copy and in the add-account note.
 - The manual model picker lists paid OpenCode Vertex models without a billing badge; automatic fallback never picks them. Subscription Claude and Codex models show billing "unknown", so Free Models Only never falls back to them.

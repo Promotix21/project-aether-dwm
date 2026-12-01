@@ -1,6 +1,33 @@
-# Aether
+# Project Aether
+
+**Project name:** Project Aether
+**Official GitHub repository:** https://github.com/Promotix21/project-aether-dwm
+**Primary remote:** `origin`
+**Stable branch:** `main`
+**Upstream remote:** `upstream` → https://github.com/pingdotgg/t3code.git (T3 Code, MIT)
 
 Aether is an independent development workspace derived from T3 Code. Keep the provider adapter, logical thread, checkpoint and persistence boundaries compatible with upstream. Keep Aether state and app identity isolated from existing installations.
+
+## Permanent repository policy
+
+All future AI development agents must:
+
+1. Verify that they are operating inside the correct Project Aether source repository.
+2. Verify the canonical Git remote (`origin`) before starting development.
+3. Review existing documentation and development status before making changes.
+4. Synchronize safely with the official repository before beginning new work.
+5. Use feature or maintenance branches for substantial changes.
+6. Create meaningful commits and recovery checkpoints.
+7. Run relevant tests before pushing completed work.
+8. Maintain updated development status and session handover documentation.
+9. Push completed, validated work to the official repository when authorized.
+10. Never publish credentials, personal data, runtime databases or private conversations.
+11. Never force-push or destructively rewrite history without explicit approval.
+12. Never mix Project Aether with WebX Commerce Studio, Velaro CMS, Hiraya Digital or unrelated projects.
+
+Aether maintenance continues through an external development session (Claude Code, Codex, OpenCode, Cursor and similar), not through the running Aether application's own provider sessions. Workstation-specific state — provider logins, `~/.aether-workspace`, private evidence, installers — stays local and is never committed.
+
+Git workflow, publication rules and session recovery are documented in [docs/GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md).
 
 Before changing provider behavior, check `docs/HANDOFF.md`, `docs/FEATURE_MATRIX.md`, and applicable upstream technical documentation. Record builds, tests and blockers using actual evidence. Never treat an application build or local commit as authorization to publish or deploy.
 

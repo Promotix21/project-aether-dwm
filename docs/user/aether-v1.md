@@ -5,9 +5,9 @@ Aether is a desktop workspace for Codex, Claude Code, Google Antigravity and Ope
 ## Install and launch
 
 ```sh
-sudo dpkg -i /data/projects/aether-build/release/Aether-0.1.14-amd64.deb
+sudo dpkg -i Aether-0.1.14-amd64.deb
 # or run the portable build directly:
-/data/projects/aether-build/release/Aether-0.1.14-x86_64.AppImage
+./Aether-0.1.14-x86_64.AppImage
 ```
 
 Launch from **Activities → Aether (Beta)**, or run `aether-workspace`. Your data lives in `~/.aether-workspace` and survives upgrades: install a newer `.deb` over the old one. To uninstall, run `sudo apt remove aether-workspace`. Your data stays in place.
@@ -24,17 +24,17 @@ Each new conversation, and each provider or account switch, receives the relevan
 
 Every provider can have several accounts. In Aether, each account is a provider **instance**: **Settings → Providers → Add provider**, pick the provider, then name the account. Aether never copies credentials; each account uses its own existing login.
 
-| Account kind         | How to point Aether at it                                                                                                                                                                                                         |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Claude Code profile  | **Binary path**: the profile's own `claude`, e.g. `~/.claude-digitalmato/.local/bin/claude`. **Environment**: `HOME` = the profile home, e.g. `/home/you/.claude-digitalmato`. This matches what a `claude-d` style wrapper does. |
-| Antigravity (Google) | Add one Antigravity instance per Google account, then **Sign in** on each. Every instance keeps its own sign-in, so your terminal `agy` login is not touched.                                                                     |
-| Codex, OpenCode      | Use the existing login and configuration. Nothing to set up.                                                                                                                                                                      |
+| Account kind         | How to point Aether at it                                                                                                                                                                                             |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code profile  | **Binary path**: the profile's own `claude`, e.g. `~/.claude-work/.local/bin/claude`. **Environment**: `HOME` = the profile home, e.g. `/home/you/.claude-work`. This matches what a per-account wrapper script does. |
+| Antigravity (Google) | Add one Antigravity instance per Google account, then **Sign in** on each. Every instance keeps its own sign-in, so your terminal `agy` login is not touched.                                                         |
+| Codex, OpenCode      | Use the existing login and configuration. Nothing to set up.                                                                                                                                                          |
 
 Rename an account by editing its display name. Turn it off with its switch. Removing an account only deletes Aether's settings for it, never the provider's own login or sessions.
 
 ## Pick a provider, account and model
 
-In the model picker under the message box, each account has its own entry in the left rail (for example "Claude (claude)" and "Claude (claude-d)"). Pick an account and model before sending, or switch during a conversation. The conversation carries over: the new account receives a handoff with the task, decisions, changed files, pending work and Brain knowledge. Accounts never open each other's private sessions. The "Context handoff" line in the conversation shows each switch. Hover a model there to see which account ran it. To tell accounts apart at a glance, give one an **Accent color** in its provider settings.
+In the model picker under the message box, each account has its own entry in the left rail (for example "Claude (personal)" and "Claude (work)"). Pick an account and model before sending, or switch during a conversation. The conversation carries over: the new account receives a handoff with the task, decisions, changed files, pending work and Brain knowledge. Accounts never open each other's private sessions. The "Context handoff" line in the conversation shows each switch. Hover a model there to see which account ran it. To tell accounts apart at a glance, give one an **Accent color** in its provider settings.
 
 ## Fallback when a limit is reached
 

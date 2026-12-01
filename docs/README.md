@@ -1,5 +1,12 @@
 # T3 Code docs
 
+## Project Aether
+
+Aether is built on this T3 Code foundation. Start with the [development status](./DEVELOPMENT_STATUS.md),
+[handoff](./HANDOFF.md), [product spec](./PRODUCT_SPEC.md), [security controls](./SECURITY_CONTROLS.md),
+and [Git workflow and recovery](./GIT_WORKFLOW.md). The canonical repository is
+https://github.com/Promotix21/project-aether-dwm.
+
 ## Using T3 Code
 
 New to T3 Code? Start with the **[User Guide & Index](./user/README.md)** for how T3 Code works, prerequisites, expectations, and the complete directory of feature guides.

@@ -78,7 +78,8 @@ A simulated usage-limit event offering an alternative provider · authorized cro
 ## 11. Development rules
 
 - Do not restart, repeat completed research or rebuild working infrastructure. Reuse upstream. Keep the app runnable and git history intact.
-- Make coherent local commits as `rajthecypher` (repo-local config only), with AI co-author trailers. Never push or publish without authorization.
+- Make coherent local commits with the repository's configured identity (repo-local config only) and AI co-author trailers. Push only validated work to `origin`; never publish to `upstream` or another project.
+- Keep credentials, provider authentication data, runtime databases, evidence and private conversations out of the repository.
 - No paid services, API keys or quota exhaustion without approval. Use existing subscriptions.
-- Respect the disk guards (`aether:*` scripts) and keep large temporary and evidence data on `/data`. Durable evidence lives at `/data/projects/aether-evidence/`.
+- Respect the disk guards (`aether:*` scripts) and keep large temporary and evidence data outside the source tree. Durable evidence is kept locally, never committed.
 - Never treat a build or commit as authorization to deploy.
