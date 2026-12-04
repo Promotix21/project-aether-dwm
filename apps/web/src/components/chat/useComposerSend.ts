@@ -39,6 +39,7 @@ import {
   type ThreadId,
   ProviderInteractionMode,
   RuntimeMode,
+  PROVIDER_SWITCH_BLOCKED_MARKER,
 } from "@t3tools/contracts";
 import { wasBootstrapThreadDeleted } from "@t3tools/client-runtime/errors";
 import {
@@ -69,6 +70,7 @@ import {
   collapseExpandedComposerCursor,
 } from "../../composer-logic";
 import { type ChatMessage, DEFAULT_INTERACTION_MODE } from "../../types";
+import { readLocalApi } from "../../localApi";
 import { recordPromptSent } from "../GitHubStarPrompt";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
@@ -1592,7 +1594,7 @@ export function useComposerSend(input: ComposerSendInput) {
           )
         : null;
       if (backgroundThreadRef) beginBackgroundDraftSubmissionByRef(backgroundThreadRef);
-      const startPromise = startThreadTurn({
+      const startInput: Parameters<typeof startThreadTurn>[0] = {
         environmentId,
         input: {
           threadId: threadIdForSend,
@@ -1617,6 +1619,26 @@ export function useComposerSend(input: ComposerSendInput) {
           ...(bootstrap ? { bootstrap } : {}),
           createdAt: messageCreatedAt,
         },
+      };
+      // A refused switch wrote nothing, so the same message can be sent again once confirmed.
+      const startPromise = startThreadTurn(startInput).then(async (result) => {
+        if (result._tag !== "Failure") return result;
+        const error = squashAtomCommandFailure(result);
+        const reason = thrownErrorMessage(error, m);
+        const api = readLocalApi();
+        if (!api || !reason?.includes(PROVIDER_SWITCH_BLOCKED_MARKER)) return result;
+        const confirmed = await api.dialogs.confirm(
+          m(
+            msg(
+              "The previous provider still reports unfinished background work. Stop it and switch providers? Its running agents and commands end. The conversation, completed work and your message are kept.",
+            ),
+          ),
+        );
+        if (!confirmed) return result;
+        return startThreadTurn({
+          ...startInput,
+          input: { ...startInput.input, stopPreviousProvider: true },
+        });
       });
       if (backgroundThreadRef) {
         try {

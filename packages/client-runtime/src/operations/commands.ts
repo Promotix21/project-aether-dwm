@@ -211,6 +211,8 @@ export interface StartThreadTurnInput extends ThreadCommandInput {
   readonly freshContext?: boolean;
   /** With `freshContext`: also deliver Aether's bounded continuation packet. */
   readonly contextRefresh?: boolean;
+  /** The user confirmed ending the previous provider's remaining background work. */
+  readonly stopPreviousProvider?: boolean;
   /** Defaults to true. Callers with their own retry queue opt out so a dead socket fails fast. */
   readonly resendAfterSocketLoss?: boolean;
 }
@@ -880,6 +882,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
           : { sourcePlanRef: input.sourceProposedPlan }),
         ...(input.freshContext ? { freshContext: true } : {}),
         ...(input.freshContext && input.contextRefresh ? { contextRefresh: true } : {}),
+        ...(input.stopPreviousProvider ? { stopPreviousProvider: true } : {}),
         dispatchMode: { type: "start_immediately" },
       },
       resend,
@@ -911,6 +914,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
         : { sourcePlanRef: input.sourceProposedPlan }),
       ...(input.freshContext ? { freshContext: true } : {}),
       ...(input.freshContext && input.contextRefresh ? { contextRefresh: true } : {}),
+      ...(input.stopPreviousProvider ? { stopPreviousProvider: true } : {}),
       ...(requestedMode !== "queue" ? { deliveryIntent: requestedMode } : {}),
       dispatchMode,
     },

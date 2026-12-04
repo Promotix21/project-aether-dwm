@@ -13,7 +13,7 @@ import {
   runRanAfter,
   usageLimitBlockedRun,
 } from "@t3tools/shared/orchestrationV2ThreadError";
-import { threadIssueKeysEqual } from "@t3tools/contracts";
+import { PROVIDER_SWITCH_BLOCKED_MARKER, threadIssueKeysEqual } from "@t3tools/contracts";
 import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import {
@@ -8691,7 +8691,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ]);
     const sessionsToDetach: Array<OrchestrationV2ProviderSession> = [];
     for (const detaching of releasableSessions) {
-      if (yield* sessionHasBackgroundWork(detaching, projection.providerThreads)) {
+      const stopRequested = !freshContext && command.stopPreviousProvider === true;
+      if (
+        !stopRequested &&
+        (yield* sessionHasBackgroundWork(detaching, projection.providerThreads))
+      ) {
         // A schedule has nobody to wait or press Stop; like a queued fresh start, leave it running.
         if (freshContext && command.scheduledTaskId !== undefined) continue;
         return yield* new OrchestratorDispatchError({
@@ -8699,10 +8703,24 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           commandType: command.type,
           cause: freshContext
             ? "The current session is still running background agents or commands, and a fresh session would end them. Wait for them to finish, or press Stop, then send the message again."
-            : "The previous provider is still running background agents or commands, and switching would end them. Wait for them to finish, or press Stop, then send the message again.",
+            : usageLimitBlockedRun(projection.runs, projection.turnItems, null) !== null
+              ? `The previous provider reached its usage limit but still reports unfinished background agents or commands, and ${PROVIDER_SWITCH_BLOCKED_MARKER}. Choose Stop and switch, or send again once they finish.`
+              : `The previous provider is still running background agents or commands, and ${PROVIDER_SWITCH_BLOCKED_MARKER}. Choose Stop and switch, or send again once they finish.`,
         });
       }
       sessionsToDetach.push(detaching);
+    }
+    // Wake-ups the stopped provider queued for itself would reopen it ahead of the new one.
+    if (command.stopPreviousProvider === true && isProviderSwitch) {
+      for (const queued of projection.runs) {
+        if (queued.status !== "queued") continue;
+        if (queued.providerInstanceId !== activeProviderThread.providerInstanceId) continue;
+        const source = projection.messages.find((message) => message.id === queued.userMessageId);
+        if (source?.createdBy !== "agent" || source.creationSource !== "provider") continue;
+        for (const event of queuedRunCancellationEvents(projection, queued, now)) {
+          yield* emit(events, command)(event);
+        }
+      }
     }
 
     if (

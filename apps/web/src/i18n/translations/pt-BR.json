@@ -5226,6 +5226,7 @@
   "e328eb3ee46ef008": "Tente novamente ou remova os uploads com falha antes de enviar.",
   "0830bd81f19bb753": "Envie o feedback da aprovação sem anexos nem contexto adicional.",
   "02934daf8913625f": "Envie novamente quando estiver pronto.",
+  "fc8a0a82ae29d71d": "O provedor anterior ainda informa trabalho em segundo plano não concluído. Parar e trocar de provedor? Os agentes e comandos em execução serão encerrados. A conversa, o trabalho concluído e sua mensagem são mantidos.",
   "5cfc9eaa3322ecfa": "Não foi possível abrir um novo editor de mensagens",
   "e420bda4ea45e916": "Iniciado em segundo plano",
   "a67f9902d1a1e767": "Abrir",

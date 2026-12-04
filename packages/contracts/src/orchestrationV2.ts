@@ -97,6 +97,9 @@ import {
 } from "./providerRuntime.ts";
 import { ThreadTokenUsageSnapshot } from "./providerRuntime.ts";
 
+/** Marks the refusal that `stopPreviousProvider` overrides, so clients can offer it. */
+export const PROVIDER_SWITCH_BLOCKED_MARKER = "switching would end them";
+
 export const OrchestrationV2Actor = Schema.Literals(["user", "agent", "system"]);
 export type OrchestrationV2Actor = typeof OrchestrationV2Actor.Type;
 
@@ -3645,6 +3648,8 @@ export const OrchestrationV2Command = Schema.Union([
     freshContext: Schema.optional(Schema.Boolean),
     /** With `freshContext`: deliver Aether's bounded continuation packet to the new session. */
     contextRefresh: Schema.optional(Schema.Boolean),
+    /** The user confirmed: end the previous provider's session, background work included. */
+    stopPreviousProvider: Schema.optional(Schema.Boolean),
     /** Asks the run for a result as data matching this JSON Schema. Never steers. */
     outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
     commandId: CommandId,

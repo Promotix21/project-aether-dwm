@@ -4585,6 +4585,10 @@ describe("orchestration v2 provider switching", () => {
       { background: true, queued: false, sharedHistory: false },
     ],
     [
+      "ends a busy previous session when the user confirms stop and switch",
+      { background: true, queued: false, sharedHistory: false, stop: true },
+    ],
+    [
       "keeps a busy previous session running when a queued hand-off starts",
       { background: true, queued: true, sharedHistory: false },
     ],
@@ -4592,7 +4596,7 @@ describe("orchestration v2 provider switching", () => {
       "holds a queued account switch while the replaced session still runs background work",
       { background: true, queued: true, sharedHistory: true },
     ],
-  ] as const)("%s", ([, { background, queued, sharedHistory }]) =>
+  ] as const)("%s", ([, { background, queued, sharedHistory, ...options }]) =>
     Effect.gen(function* () {
       const cwd = yield* checkpointWorkspace("handoff-releases-session");
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
@@ -4655,7 +4659,12 @@ describe("orchestration v2 provider switching", () => {
       yield* Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
-        const send = (ordinal: number, modelSelection: ModelSelection, attempt = "") =>
+        const send = (
+          ordinal: number,
+          modelSelection: ModelSelection,
+          attempt = "",
+          stopPreviousProvider = false,
+        ) =>
           orchestrator.dispatch({
             type: "message.dispatch",
             createdBy: "user",
@@ -4666,6 +4675,7 @@ describe("orchestration v2 provider switching", () => {
             text: `Prompt ${ordinal}`,
             attachments: [],
             modelSelection,
+            ...(stopPreviousProvider ? { stopPreviousProvider } : {}),
             dispatchMode: { type: queued ? "queue_after_active" : "start_immediately" },
           });
         yield* orchestrator.dispatch({
@@ -4770,10 +4780,11 @@ describe("orchestration v2 provider switching", () => {
             unchanged.providerSessions.map((session) => [session.id, session.status]),
             [[firstSession!.id, "ready"]],
           );
-          yield* Ref.set(backgroundWork, false);
+          // A confirmed stop switches while the probe still reports work.
+          if (!("stop" in options)) yield* Ref.set(backgroundWork, false);
         }
 
-        yield* send(2, secondSelection);
+        yield* send(2, secondSelection, "", "stop" in options);
         yield* worker.drain();
         const afterSecond = yield* waitForIdle(handoffThreadId);
         yield* worker.drain();
