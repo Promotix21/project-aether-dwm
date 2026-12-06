@@ -374,3 +374,43 @@ describe("codexTimeZone", () => {
     expect(DateTime.zoneToString(codexTimeZone({}))).toBe(local);
   });
 });
+
+describe("codexRateLimitsToLimits with a captured Plus payload", () => {
+  // Shape and values captured from account/rateLimits/read on a Plus account (2026-12-06).
+  const snapshot = {
+    limitId: "codex",
+    planType: "plus",
+    primary: { usedPercent: 0, windowDurationMins: 300, resetsAt: 1796551965 },
+    secondary: { usedPercent: 90, windowDurationMins: 10080, resetsAt: 1796888531 },
+  };
+
+  it("keeps provider percentages and reset times and counts, never redeems, banked resets", () => {
+    const limits = codexRateLimitsToLimits({
+      snapshot,
+      rateLimitsByLimitId: { codex: snapshot },
+      resetCredits: {
+        availableCount: 1,
+        credits: [{ status: "available", expiresAt: 1798262346 }],
+      },
+      checkedAt: "2026-12-06T05:12:56.000Z",
+    });
+    expect(limits.windows).toMatchObject([
+      {
+        kind: "session",
+        usedPercent: 0,
+        windowDurationMins: 300,
+        resetsAt: "2026-12-06T10:12:45.000Z",
+      },
+      {
+        kind: "weekly",
+        usedPercent: 90,
+        windowDurationMins: 10080,
+        resetsAt: "2026-12-10T07:42:11.000Z",
+      },
+    ]);
+    expect(limits.resetCredits).toEqual({
+      availableCount: 1,
+      nextExpiresAt: "2026-12-26T05:19:06.000Z",
+    });
+  });
+});

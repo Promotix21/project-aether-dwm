@@ -48,3 +48,9 @@ Antigravity makes no quota requests. `antigravityNoQuotaMonitoring.test.ts` fail
 - Switching back to Auto from an explicit level restarts the Claude process so user settings reload (`canApplyClaudeSelectionLive`); no extra inference request.
 - Fast mode is sent only when the owner turns it on. Custom models keep their own descriptors.
 - **Permission mode is separate** (`runtimeMode`): Supervised, Auto-accept edits, Auto (Claude's classifier review, downgraded with a stated reason when disabled by settings or account), Full access; Plan is the interaction mode. Source: `permissionModeForClaudeRuntimePolicy`.
+
+## Codex defaults and usage diagnostics
+
+- **Default model is `gpt-6.2-sol` at Medium** (`DEFAULT_MODEL`, `codexDefaultReasoningEffortOverride`). The inherited default `gpt-6-astra` drained the Codex allowance about six times faster per token on a Plus account (windows dominated by astra reached 99–100% on 6–13M cached tokens; `gpt-6.2-sol` windows needed 40–55M). Astra stays selectable. Explicit model and effort picks are unchanged. An already saved `defaultModelSelection` in `settings.json` is not rewritten by an upgrade.
+- **Usage report:** `node scripts/aether-codex-usage-report.ts [--since YYYY-MM-DD] [--json] [--live]` reads Codex rollout files only, never sends a prompt, deduplicates by response id and does not sum cumulative counters. `--live` adds `account/read` and `account/rateLimits/read` (plan, masked identity, five-hour and weekly percent and reset, count of banked resets, never redeemed). Output separates provider-reported from locally calculated figures; it never estimates subscription use from API prices.
+- **Rate-limit mapping** (`codexUsageLimits.ts`) passes the provider's percent, window length and reset time through unchanged and updates from `account/rateLimits/updated`; a regression test pins a captured Plus payload.

@@ -9,11 +9,13 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestClock from "effect/testing/TestClock";
+import { DEFAULT_MODEL } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import {
   applyPreferredCodexDefaultModel,
   codexCustomEndpoint,
+  codexDefaultReasoningEffortOverride,
   codexRoutesSpendNativeQuota,
   makeCodexSkillsProbe,
   mapCodexModelCapabilities,
@@ -339,4 +341,11 @@ it("reports native quota only for an OpenAI login on a native route", () => {
   );
   assert.strictEqual(codexCustomEndpoint({ openai_base_url: "https://chatgpt.com/x" }), undefined);
   assert.strictEqual(codexCustomEndpoint({}), undefined);
+});
+
+it("defaults Codex to gpt-6.2-sol at medium and leaves other models to Codex", () => {
+  assert.strictEqual(DEFAULT_MODEL, "gpt-6.2-sol");
+  assert.strictEqual(codexDefaultReasoningEffortOverride("gpt-6.2-sol"), "medium");
+  assert.strictEqual(codexDefaultReasoningEffortOverride("openai.gpt-6.2-sol"), "medium");
+  assert.strictEqual(codexDefaultReasoningEffortOverride("gpt-6-luna"), undefined);
 });
