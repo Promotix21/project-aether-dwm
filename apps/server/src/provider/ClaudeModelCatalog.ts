@@ -52,7 +52,10 @@ function tryResolveClaudeModelCatalog(
     if (Option.isNone(profile) || Option.isNone(adapter)) return null;
     const model = ModelCatalog.catalogServerModel(resolved, entry);
     models.push({
-      model: { ...model, capabilities: withUltracodeToggle(model.capabilities) },
+      model: {
+        ...model,
+        capabilities: withAutoEffort(withUltracodeToggle(model.capabilities)),
+      },
       runtime: profile.value.claudeCode ?? {},
       compatibility: adapter.value.claudeCode ?? {},
     });
@@ -105,6 +108,48 @@ export function withUltracodeToggle(
         ...(ultracodeByDefault ? { currentValue: true } : {}),
       },
     ),
+  };
+}
+
+/** Effort ids that send Claude Code no effort, leaving the level to its settings and model default. */
+const CLAUDE_AUTO_EFFORT_IDS: ReadonlyArray<string> = ["auto", "default"];
+
+/**
+ * The manifest marks each model's documented default effort, and an unset selection resolved to it
+ * and was sent as an explicit override of the owner's Claude settings. An Auto option is the
+ * default instead, so only a level the owner picks is sent. The level Claude Code itself defaults
+ * to is noted on the option, not forced.
+ */
+function withAutoEffort(capabilities: ModelCapabilities | null): ModelCapabilities | null {
+  const descriptors = capabilities?.optionDescriptors ?? [];
+  const effortIndex = descriptors.findIndex(
+    (descriptor) => descriptor.id === "effort" && descriptor.type === "select",
+  );
+  const effort = descriptors[effortIndex];
+  if (effort?.type !== "select") return capabilities;
+  if (effort.options.some((option) => CLAUDE_AUTO_EFFORT_IDS.includes(option.id))) {
+    return capabilities;
+  }
+  const modelDefault = effort.options.find((option) => option.isDefault);
+  const options = [
+    {
+      id: "auto",
+      label: "Auto",
+      description: modelDefault
+        ? `Claude chooses; no override is sent (the model default is ${modelDefault.label}).`
+        : "Claude chooses; no override is sent.",
+      isDefault: true,
+    },
+    ...effort.options.map(({ isDefault: _isDefault, ...option }) => option),
+  ];
+  const stored = effort.currentValue;
+  return {
+    optionDescriptors: descriptors.toSpliced(effortIndex, 1, {
+      ...effort,
+      // A stored current value is an explicit pick; only the implicit default moves to Auto.
+      ...(stored === undefined ? {} : { currentValue: stored }),
+      options,
+    }),
   };
 }
 
@@ -566,7 +611,7 @@ export function resolveClaudeCatalogEffort(
   });
   const descriptor = descriptors.find((candidate) => candidate.id === "effort");
   const value = getProviderOptionCurrentValue(descriptor);
-  return typeof value === "string" ? value : undefined;
+  return typeof value === "string" && !CLAUDE_AUTO_EFFORT_IDS.includes(value) ? value : undefined;
 }
 
 export function normalizeClaudeCatalogEffort(

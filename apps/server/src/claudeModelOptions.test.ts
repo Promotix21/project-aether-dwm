@@ -5,6 +5,7 @@ import { ProviderInstanceId, type ModelSelection } from "@t3tools/contracts";
 import { compileClaudeModelSelection } from "./claudeModelOptions.ts";
 import {
   BUNDLED_CLAUDE_MODEL_CATALOG,
+  normalizeClaudeCatalogEffort,
   scopeClaudeModelCatalog,
 } from "./provider/ClaudeModelCatalog.ts";
 
@@ -97,12 +98,61 @@ describe("compileClaudeModelSelection", () => {
     }
   });
 
-  it("uses the model default SDK effort alongside prompt-injected effort", () => {
+  it("sends no SDK effort alongside prompt-injected effort", () => {
     expect(
       compileClaudeModelSelection(
         selection("claude-sonnet-4-6", [{ id: "effort", value: "ultrathink" }]),
       ),
-    ).toMatchObject({ effort: "high", promptEffort: "ultrathink" });
+    ).toMatchObject({ effort: undefined, promptEffort: "ultrathink" });
+  });
+
+  it("sends no effort override for new, Auto or Default selections of every catalog model", () => {
+    for (const { model } of BUNDLED_CLAUDE_MODEL_CATALOG.models) {
+      for (const options of [
+        [],
+        [{ id: "effort", value: "auto" }],
+        [{ id: "effort", value: "default" }],
+      ]) {
+        const compiled = compileClaudeModelSelection(selection(model.slug, options));
+        expect(compiled.effort, `${model.slug} ${JSON.stringify(options)}`).toBeUndefined();
+        expect(compiled.queryIdentity).toContain('"effort":null');
+        // Fast mode is never switched on by an unset selection.
+        expect(compiled.settings.fastMode).not.toBe(true);
+      }
+    }
+  });
+
+  it("sends every explicit level the model offers and returns to Auto when it is cleared", () => {
+    for (const { model } of BUNDLED_CLAUDE_MODEL_CATALOG.models) {
+      const effort = model.capabilities?.optionDescriptors?.find((d) => d.id === "effort");
+      if (effort?.type !== "select") continue;
+      const ids = effort.options.map((option) => option.id);
+      expect(ids[0], model.slug).toBe("auto");
+      expect(effort.options.filter((option) => option.isDefault).map((o) => o.id)).toEqual([
+        "auto",
+      ]);
+      for (const id of ids.filter(
+        (candidate) =>
+          candidate !== "auto" && candidate !== "ultrathink" && candidate !== "ultracode",
+      )) {
+        expect(
+          compileClaudeModelSelection(selection(model.slug, [{ id: "effort", value: id }])).effort,
+          `${model.slug} ${id}`,
+        ).toBe(normalizeClaudeCatalogEffort(BUNDLED_CLAUDE_MODEL_CATALOG, id, model.slug));
+      }
+      expect(
+        compileClaudeModelSelection(selection(model.slug, [{ id: "effort", value: "auto" }]))
+          .effort,
+      ).toBeUndefined();
+    }
+  });
+
+  it("falls back to Auto, not High, when a stored level is not offered by the new model", () => {
+    expect(
+      compileClaudeModelSelection(
+        selection("claude-sonnet-4-6", [{ id: "effort", value: "bogus" }]),
+      ).effort,
+    ).toBeUndefined();
   });
 
   it("ignores thinking for catalog models without a thinking option", () => {

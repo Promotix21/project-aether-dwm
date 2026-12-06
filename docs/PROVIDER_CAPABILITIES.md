@@ -41,3 +41,10 @@ A per-instance `environment` entry such as `{ "name": "HOME", "value": "…" }` 
 | Antigravity               | Not monitored by Aether                                                                                       | Not monitored by Aether                                      | Shows "Context and subscription limit monitoring unavailable." |
 
 Antigravity makes no quota requests. `antigravityNoQuotaMonitoring.test.ts` fails if its driver or adapter sources start publishing usage limits or naming a Google quota API.
+
+## Claude reasoning effort and permission mode
+
+- **Reasoning is Auto by default.** Every built-in Claude model's effort selector starts with `Auto` (default), then only the levels that model offers (Low, Medium, High, Extra High, Max). `Auto` sends no `effort` to the Claude Agent SDK, so Claude Code applies the owner's own settings (`effortLevel`) or the model default. Before this change the manifest's per-model `isDefault` level (often High) was resolved and sent on every turn as an explicit override. `Auto` and "Provider Default" are the same here (the SDK has no separate `auto` value), so there is one option. Explicit picks still send exactly the chosen level (through the model's `effortMap`).
+- Switching back to Auto from an explicit level restarts the Claude process so user settings reload (`canApplyClaudeSelectionLive`); no extra inference request.
+- Fast mode is sent only when the owner turns it on. Custom models keep their own descriptors.
+- **Permission mode is separate** (`runtimeMode`): Supervised, Auto-accept edits, Auto (Claude's classifier review, downgraded with a stated reason when disabled by settings or account), Full access; Plan is the interaction mode. Source: `permissionModeForClaudeRuntimePolicy`.
