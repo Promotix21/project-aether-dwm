@@ -274,6 +274,9 @@ import * as ThreadIssueService from "./orchestration-v2/ThreadIssueService.ts";
 import * as IssueTrackerConnections from "./issue/IssueTrackerConnections.ts";
 import * as AetherService from "./aether/AetherService.ts";
 import { makeWorkspaceIntegrity } from "./workspace/WorkspaceIntegrityService.ts";
+import { makeWorktreeInspection } from "./workspace/WorktreeService.ts";
+import { managedWorktreesDirectories, resolveWorktreesDirectory } from "./worktreesDirectory.ts";
+import * as VcsProcess from "./vcs/VcsProcess.ts";
 import * as PullRequestReviewGuideService from "./pullRequest/PullRequestReviewGuideService.ts";
 import { listLinkedPullRequestThreads } from "./pullRequest/linkedThreads.ts";
 import { pullRequestSyncKey } from "./pullRequest/pullRequestSyncKey.ts";
@@ -1598,6 +1601,38 @@ export const layerWsRpc = (
       const storageCleanup = yield* StorageCleanup.StorageCleanup;
       const databaseStorage = yield* DatabaseStorage.DatabaseStorage;
       const serverSettings = yield* ServerSettings.ServerSettingsService;
+      const worktreePath = yield* Path.Path;
+      const worktreeHome = yield* HostProcess.HomeDirectory;
+      const worktreeInspection = yield* makeWorktreeInspection({
+        projects: projectService,
+        sql,
+        vcs: yield* VcsProcess.VcsProcess,
+        managedDirectories: Effect.fn("WorktreeInspection.managedDirectories")(function* () {
+          const settings = yield* serverSettings.getSettings.pipe(
+            Effect.orElseSucceed(() => ({
+              worktreesDirectory: "",
+              previousWorktreesDirectories: [] as ReadonlyArray<string>,
+            })),
+          );
+          const current = resolveWorktreesDirectory(
+            settings.worktreesDirectory,
+            config.worktreesDir,
+            worktreePath,
+            worktreeHome,
+          );
+          return [
+            ...new Set([
+              ...(current === null ? [] : [current]),
+              ...managedWorktreesDirectories(
+                settings,
+                config.worktreesDir,
+                worktreePath,
+                worktreeHome,
+              ),
+            ]),
+          ];
+        }),
+      });
       const hostEnvironment = yield* HostProcess.Environment;
       const secretResolver = yield* SecretResolver.SecretResolver;
       const peerLinks = yield* PeerLinks.PeerLinks;
@@ -3006,6 +3041,7 @@ export const layerWsRpc = (
         [WS_METHODS.aetherBrowseStatus]: () => aether.browseStatus(),
         [WS_METHODS.aetherWorkspaceInspect]: (input) => workspaceIntegrity.inspect(input),
         [WS_METHODS.aetherWorkspaceRemap]: (input) => workspaceIntegrity.remap(input),
+        [WS_METHODS.aetherWorktreeInspect]: (input) => worktreeInspection.inspect(input),
         [WS_METHODS.aetherBrowseReconnect]: () => aether.browseReconnect(),
         [WS_METHODS.pullRequestsReviewGuide]: (input) =>
           withPullRequestViewer(input, reviewGuides.get(input)),

@@ -81,7 +81,8 @@ const addWorktree = (
   git(canonical, "worktree", "add", "-b", branch, path, "release");
   return path;
 };
-const facts = (path: string) => inspectCheckout(path, { withSize: false, kind: "linked-worktree" });
+const facts = async (path: string) =>
+  inspectCheckout(path, { withSize: false, kind: "linked-worktree" });
 
 beforeEach(() => {
   base = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "wt-")));
@@ -100,7 +101,7 @@ describe("isolation policy", () => {
     task: null,
     ...over,
   });
-  it("reuses the canonical directory for sequential routine tasks, whatever the provider", () => {
+  it("reuses the canonical directory for sequential routine tasks, whatever the provider", async () => {
     for (const session of ["claude-1", "antigravity-2", "codex-3"]) {
       expect(
         decideIsolation({
@@ -116,7 +117,7 @@ describe("isolation policy", () => {
       });
     }
   });
-  it("creates an isolated worktree for concurrent work and refuses to share one tree", () => {
+  it("creates an isolated worktree for concurrent work and refuses to share one tree", async () => {
     const decision = decideIsolation({
       canonicalPath: "/p",
       canonicalBusy: true,
@@ -129,7 +130,7 @@ describe("isolation policy", () => {
     expect(claimWorktree(tree, "/w/a", "s2")).toEqual({ granted: false, heldBy: ["s1"] });
     expect(claimWorktree(tree, "/w/a", "s1").granted).toBe(true);
   });
-  it("reuses a session's own environment and an idle one for the same task before creating another", () => {
+  it("reuses a session's own environment and an idle one for the same task before creating another", async () => {
     const owned = worktree({ ownerSessionId: "s1" });
     expect(
       decideIsolation({
@@ -165,11 +166,11 @@ describe("isolation policy", () => {
 });
 
 describe("audit from Git structure", () => {
-  it("parses porcelain output and reports managed-storage worktrees with correct status", () => {
+  it("parses porcelain output and reports managed-storage worktrees with correct status", async () => {
     const { canonical } = makeProject();
     const wt = addWorktree(canonical, "feat-a", "feat/a");
     commit(wt, "b.txt", "work");
-    const audit = auditRepository(canonical, { withSize: false });
+    const audit = await auditRepository(canonical, { withSize: false });
     expect(audit.worktrees.map((entry) => entry.path)).toEqual([wt]);
     expect(audit.worktrees[0]).toMatchObject({
       branch: "feat/a",
@@ -184,7 +185,7 @@ describe("audit from Git structure", () => {
     );
   });
 
-  it("finds external sibling worktrees, and tells independent clones, projects and documents apart by content", () => {
+  it("finds external sibling worktrees, and tells independent clones, projects and documents apart by content", async () => {
     const { canonical, remote } = makeProject();
     const parent = NodePath.dirname(canonical);
     const sibling = addWorktree(canonical, "studio-billing", "feat/billing", parent);
@@ -194,7 +195,7 @@ describe("audit from Git structure", () => {
     write(NodePath.join(parent, "notes", "audit.pdf"));
     write(NodePath.join(parent, "app", "package.json"), "{}");
     write(NodePath.join(parent, "dumps", "a.zip"));
-    const audit = auditDirectory(parent, { withSize: false });
+    const audit = await auditDirectory(parent, { withSize: false });
     const kinds = new Map(
       audit.repositories.map((entry) => [entry.repository.path, entry.repository.kind]),
     );
@@ -212,11 +213,11 @@ describe("audit from Git structure", () => {
     expect(classifyPlainDirectory(NodePath.join(parent, "notes"))).toBe("documents");
   });
 
-  it("does not trust names: a folder called studio-x with no Git link is just a directory", () => {
+  it("does not trust names: a folder called studio-x with no Git link is just a directory", async () => {
     const { canonical } = makeProject();
     const parent = NodePath.dirname(canonical);
     write(NodePath.join(parent, "studio-fake", "readme.bin"));
-    const audit = auditDirectory(parent, { withSize: false });
+    const audit = await auditDirectory(parent, { withSize: false });
     expect(audit.repositories.flatMap((entry) => entry.worktrees)).toEqual([]);
     expect(audit.others.find((entry) => entry.path.endsWith("studio-fake"))?.kind).toBe(
       "directory",
@@ -225,14 +226,16 @@ describe("audit from Git structure", () => {
 });
 
 describe("cleanup safety", () => {
-  it("blocks uncommitted tracked changes, untracked files and ignored files", () => {
+  it("blocks uncommitted tracked changes, untracked files and ignored files", async () => {
     const { canonical } = makeProject();
     const dirty = addWorktree(canonical, "dirty", "feat/dirty");
     write(NodePath.join(dirty, "a.txt"), "changed");
-    expect(assessCleanup(facts(dirty), none).blockers.join(" ")).toContain("uncommitted tracked");
+    expect(assessCleanup(await facts(dirty), none).blockers.join(" ")).toContain(
+      "uncommitted tracked",
+    );
     const loose = addWorktree(canonical, "loose", "feat/loose");
     write(NodePath.join(loose, "scratch.md"));
-    expect(assessCleanup(facts(loose), none).blockers.join(" ")).toContain("untracked");
+    expect(assessCleanup(await facts(loose), none).blockers.join(" ")).toContain("untracked");
     const ignored = addWorktree(canonical, "ign", "feat/ign");
     write(NodePath.join(ignored, ".git-ignore-marker"));
     write(NodePath.join(canonical, ".gitignore"), "evidence/\n");
@@ -240,18 +243,18 @@ describe("cleanup safety", () => {
     git(canonical, "commit", "-m", "ignore");
     git(ignored, "merge", "-q", "release");
     write(NodePath.join(ignored, "evidence", "proof.png"));
-    expect(assessCleanup(facts(ignored), none).blockers.join(" ")).toContain("ignored file");
+    expect(assessCleanup(await facts(ignored), none).blockers.join(" ")).toContain("ignored file");
   });
 
-  it("blocks unpushed commits; a pushed but unmerged branch stays identifiable as live work", () => {
+  it("blocks unpushed commits; a pushed but unmerged branch stays identifiable as live work", async () => {
     const { canonical } = makeProject();
     const local = addWorktree(canonical, "local", "feat/local");
     commit(local, "l.txt", "local only");
-    const localAssessment = assessCleanup(facts(local), none);
+    const localAssessment = assessCleanup(await facts(local), none);
     expect(localAssessment.eligible).toBe(false);
     expect(localAssessment.blockers.join(" ")).toContain("not on any remote");
     git(local, "push", "-u", "origin", "feat/local");
-    const pushed = facts(local);
+    const pushed = await facts(local);
     expect(pushed).toMatchObject({ pushed: true, unpushedCommits: 0, integrated: false });
     const assessment = assessCleanup(pushed, none);
     expect(assessment.eligible).toBe(false);
@@ -259,7 +262,7 @@ describe("cleanup safety", () => {
     expect(deriveLifecycle(pushed, null, 0)).toBe("ready-for-integration");
   });
 
-  it("makes an integrated, clean worktree eligible, and reports savings without removing anything", () => {
+  it("makes an integrated, clean worktree eligible, and reports savings without removing anything", async () => {
     const { canonical } = makeProject();
     const done = addWorktree(canonical, "done", "feat/done");
     commit(done, "d.txt", "done");
@@ -267,7 +270,7 @@ describe("cleanup safety", () => {
     git(canonical, "merge", "-q", "--no-ff", "feat/done", "-m", "merge");
     git(canonical, "push", "origin", "release");
     git(done, "fetch", "origin");
-    const state = { ...facts(done), sizeBytes: 4096 };
+    const state = { ...(await facts(done)), sizeBytes: 4096 };
     expect(state.integrated).toBe(true);
     expect(deriveLifecycle(state, null, 0)).toBe("integrated");
     const report = cleanupReport([state], none);
@@ -276,14 +279,14 @@ describe("cleanup safety", () => {
     expect(NodeFS.existsSync(done)).toBe(true);
   });
 
-  it("blocks removal while a session or preview server uses the tree, and treats unknown merge status as blocked", () => {
+  it("blocks removal while a session or preview server uses the tree, and treats unknown merge status as blocked", async () => {
     const { canonical } = makeProject();
     const done = addWorktree(canonical, "busy", "feat/busy");
     git(done, "push", "-u", "origin", "feat/busy");
     git(canonical, "merge", "-q", "--ff-only", "feat/busy");
     git(canonical, "push", "origin", "release");
     git(done, "fetch", "origin");
-    const state = facts(done);
+    const state = await facts(done);
     expect(assessCleanup(state, none).eligible).toBe(true);
     expect(
       assessCleanup(state, {
@@ -314,7 +317,7 @@ describe("registry and migration", () => {
     task: "billing",
     declared: null,
   });
-  it("survives a restart and keeps session-to-environment ownership after the session ends", () => {
+  it("survives a restart and keeps session-to-environment ownership after the session ends", async () => {
     const file = NodePath.join(base, "registry", "worktrees.json");
     new WorktreeRegistry(file).register(record("/w/a"));
     const restarted = new WorktreeRegistry(file);
@@ -328,12 +331,12 @@ describe("registry and migration", () => {
     expect(new WorktreeRegistry(file).register(record("/w/a")).declared).toBe("abandoned");
   });
 
-  it("plans a Git-supported move into managed storage and the move keeps the repository intact", () => {
+  it("plans a Git-supported move into managed storage and the move keeps the repository intact", async () => {
     const { canonical } = makeProject();
     const parent = NodePath.dirname(canonical);
     const sibling = addWorktree(canonical, "studio-e2", "feat/e2", parent);
     commit(sibling, "e.txt", "e2 work");
-    const audit = auditRepository(canonical, { withSize: false });
+    const audit = await auditRepository(canonical, { withSize: false });
     const steps = planMigration({
       canonicalRepository: canonical,
       projectSlug: "studio",
@@ -349,7 +352,7 @@ describe("registry and migration", () => {
     const [command, ...args] = steps[0]!.command;
     NodeFS.mkdirSync(NodePath.dirname(steps[0]!.to), { recursive: true });
     NodeChildProcess.execFileSync(command!, args);
-    const moved = auditRepository(canonical, { withSize: false }).worktrees;
+    const moved = (await auditRepository(canonical, { withSize: false })).worktrees;
     expect(moved.map((entry) => entry.path)).toEqual([steps[0]!.to]);
     expect(moved[0]).toMatchObject({ branch: "feat/e2", trackedChanges: 0, unpushedCommits: 1 });
     expect(git(steps[0]!.to, "fsck", "--no-progress")).toBeDefined();

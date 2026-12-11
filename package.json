@@ -26,7 +26,7 @@
     "build:marketing": "vp run --filter @t3tools/marketing build",
     "build:desktop": "vp run --filter @t3tools/desktop --filter t3 build",
     "aether:guard:disk": "node scripts/aether-disk-guard.ts",
-    "aether:worktrees:audit": "node scripts/aether-worktree-audit.ts",
+    "aether:worktrees:audit": "node apps/server/scripts/aether-worktree-audit.ts",
     "aether:install": "node scripts/aether-disk-guard.ts --profile install --operation 'Dependency install' && corepack pnpm install --frozen-lockfile",
     "aether:build:desktop": "node scripts/aether-disk-guard.ts --profile heavy --operation 'Desktop build' && vp run --filter @t3tools/desktop --filter t3 build",
     "aether:test:server": "node scripts/aether-disk-guard.ts --profile heavy --operation 'Full server test suite' && vp run --filter t3 test",

@@ -35,6 +35,8 @@ import {
   AetherSkillReadResult,
   AetherSkillUpdateInput,
   AetherWorkspaceInspectInput,
+  AetherWorktreeInspectInput,
+  AetherWorktreeInspectResult,
   AetherWorkspaceInspectResult,
   AetherWorkspaceRemapInput,
   AetherWorkspaceRemapResult,
@@ -66,6 +68,7 @@ export const AETHER_WS_METHODS = {
   aetherBrowseStatus: "aether.browse.status",
   aetherWorkspaceInspect: "aether.workspace.inspect",
   aetherWorkspaceRemap: "aether.workspace.remap",
+  aetherWorktreeInspect: "aether.worktree.inspect",
   aetherBrowseReconnect: "aether.browse.reconnect",
 } as const;
 
@@ -153,6 +156,11 @@ export const AETHER_RPCS = [
   Rpc.make(M.aetherWorkspaceInspect, {
     payload: AetherWorkspaceInspectInput,
     success: AetherWorkspaceInspectResult,
+    error,
+  }),
+  Rpc.make(M.aetherWorktreeInspect, {
+    payload: AetherWorktreeInspectInput,
+    success: AetherWorktreeInspectResult,
     error,
   }),
   Rpc.make(M.aetherWorkspaceRemap, {

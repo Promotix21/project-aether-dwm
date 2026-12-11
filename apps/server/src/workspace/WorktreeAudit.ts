@@ -79,18 +79,47 @@ const PROJECT_MARKERS = [
   "index.html",
 ];
 
-const git = (cwd: string, args: ReadonlyArray<string>, timeoutMs = 15_000): string | null => {
-  try {
-    return NodeChildProcess.execFileSync("git", ["--no-optional-locks", "-C", cwd, ...args], {
-      encoding: "utf8",
-      timeout: timeoutMs,
-      maxBuffer: 32 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "ignore"],
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" },
-    });
-  } catch {
-    return null;
-  }
+/** Runs `git <args>` in `cwd`. Resolves null when git cannot run; a non-zero exit is a result, not an error. */
+export type GitRunner = (
+  cwd: string,
+  args: ReadonlyArray<string>,
+  timeoutMs?: number,
+) => Promise<{ readonly exitCode: number; readonly stdout: string } | null>;
+
+/** Non-blocking runner for the CLI and tests. The server passes one backed by its VCS layer. */
+const processGitRunner: GitRunner = (cwd, args, timeoutMs = 15_000) =>
+  new Promise((resolve) => {
+    NodeChildProcess.execFile(
+      "git",
+      ["--no-optional-locks", "-C", cwd, ...args],
+      {
+        encoding: "utf8",
+        timeout: timeoutMs,
+        maxBuffer: 32 * 1024 * 1024,
+        env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" },
+      },
+      (error, stdout) => {
+        if (error === null) return resolve({ exitCode: 0, stdout });
+        const code = (error as { code?: unknown }).code;
+        resolve(typeof code === "number" ? { exitCode: code, stdout } : null);
+      },
+    );
+  });
+
+export interface AuditOptions {
+  readonly integrationRef?: string | undefined;
+  readonly withSize?: boolean | undefined;
+  readonly run?: GitRunner | undefined;
+}
+
+const git = async (
+  run: GitRunner,
+  cwd: string,
+  args: ReadonlyArray<string>,
+  timeoutMs?: number,
+): Promise<string | null> => {
+  const result = await run(cwd, args, timeoutMs);
+  return result !== null && result.exitCode === 0 ? result.stdout : null;
 };
 
 const real = (target: string) => {
@@ -161,36 +190,52 @@ const gitStructure = (
   }
 };
 
-const rootCommits = (dir: string): string | null =>
-  git(dir, ["rev-list", "--max-parents=0", "HEAD"])?.trim().split("\n").toSorted().join(",") ||
-  null;
+const rootCommits = async (run: GitRunner, dir: string): Promise<string | null> =>
+  (await git(run, dir, ["rev-list", "--max-parents=0", "HEAD"]))
+    ?.trim()
+    .split("\n")
+    .toSorted()
+    .join(",") || null;
 
 /** The declared integration ref wins; otherwise the remote's default branch. Never assumed to be main. */
-const resolveIntegrationRef = (dir: string, declared?: string | undefined): string | null => {
+const resolveIntegrationRef = async (
+  run: GitRunner,
+  dir: string,
+  declared?: string | undefined,
+): Promise<string | null> => {
   if (declared !== undefined && declared !== "") {
-    return git(dir, ["rev-parse", "--verify", "--quiet", `${declared}^{commit}`]) === null
+    return (await git(run, dir, ["rev-parse", "--verify", "--quiet", `${declared}^{commit}`])) ===
+      null
       ? null
       : declared;
   }
-  const head = git(dir, ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"])?.trim();
+  const head = (
+    await git(run, dir, ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"])
+  )?.trim();
   return head ? head.replace(/^refs\/remotes\//, "") : null;
 };
 
-const directorySize = (dir: string): number | null => {
-  try {
-    const out = NodeChildProcess.execFileSync("du", ["-sk", dir], {
-      encoding: "utf8",
-      timeout: 30_000,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    return Number.parseInt(out.split(/\s/)[0] ?? "", 10) * 1024;
-  } catch {
-    return null;
-  }
-};
+const directorySize = (dir: string): Promise<number | null> =>
+  new Promise((resolve) => {
+    NodeChildProcess.execFile(
+      "du",
+      ["-sk", dir],
+      { encoding: "utf8", timeout: 30_000 },
+      (error, out) => {
+        const kilobytes = Number.parseInt(out.split(/\s/)[0] ?? "", 10);
+        resolve(
+          Number.isNaN(kilobytes) || (error !== null && out === "") ? null : kilobytes * 1024,
+        );
+      },
+    );
+  });
 
-const lastActivity = (dir: string, structure: ReturnType<typeof gitStructure>): number | null => {
-  const log = git(dir, ["log", "-1", "--format=%ct"])?.trim();
+const lastActivity = async (
+  run: GitRunner,
+  dir: string,
+  structure: ReturnType<typeof gitStructure>,
+): Promise<number | null> => {
+  const log = (await git(run, dir, ["log", "-1", "--format=%ct"]))?.trim();
   const committed = log ? Number.parseInt(log, 10) * 1000 : null;
   const stamps: Array<number> = committed === null || Number.isNaN(committed) ? [] : [committed];
   try {
@@ -203,15 +248,14 @@ const lastActivity = (dir: string, structure: ReturnType<typeof gitStructure>): 
 };
 
 /** Git state for one checkout. Safe on any directory: returns neutral facts when it is not Git. */
-export const inspectCheckout = (
+export const inspectCheckout = async (
   dir: string,
-  options: {
-    readonly integrationRef?: string | undefined;
+  options: AuditOptions & {
     readonly canonicalRepository?: string | null | undefined;
     readonly kind?: DirectoryKind | undefined;
-    readonly withSize?: boolean | undefined;
   } = {},
-): WorktreeFacts => {
+): Promise<WorktreeFacts> => {
+  const run = options.run ?? processGitRunner;
   const path = NodePath.resolve(dir);
   const structure = gitStructure(path);
   const base: WorktreeFacts = {
@@ -230,12 +274,14 @@ export const inspectCheckout = (
     integrationRef: null,
     integrated: null,
     lastActivityMs: null,
-    sizeBytes: options.withSize === false ? null : directorySize(path),
+    sizeBytes: options.withSize === false ? null : await directorySize(path),
   };
   if (structure === null) return base;
-  const branchOut = git(path, ["symbolic-ref", "--quiet", "--short", "HEAD"])?.trim() ?? null;
-  const head = git(path, ["rev-parse", "HEAD"])?.trim() ?? null;
-  const status = git(
+  const branchOut =
+    (await git(run, path, ["symbolic-ref", "--quiet", "--short", "HEAD"]))?.trim() ?? null;
+  const head = (await git(run, path, ["rev-parse", "HEAD"]))?.trim() ?? null;
+  const status = await git(
+    run,
     path,
     ["status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"],
     60_000,
@@ -252,16 +298,25 @@ export const inspectCheckout = (
       if (!top.some((segment) => REBUILDABLE.has(segment))) significantIgnored += 1;
     } else trackedChanges += 1;
   }
-  const unpushedRaw = git(path, ["rev-list", "--count", "HEAD", "--not", "--remotes"])?.trim();
+  const unpushedRaw = (
+    await git(run, path, ["rev-list", "--count", "HEAD", "--not", "--remotes"])
+  )?.trim();
   const unpushedCommits =
     unpushedRaw === undefined || unpushedRaw === "" ? null : Number.parseInt(unpushedRaw, 10);
-  const remotes = (git(path, ["branch", "-r", "--contains", "HEAD"]) ?? "").trim();
+  const remotes = ((await git(run, path, ["branch", "-r", "--contains", "HEAD"])) ?? "").trim();
   const pushed = unpushedCommits === null ? null : remotes !== "" || unpushedCommits === 0;
-  const integrationRef = resolveIntegrationRef(path, options.integrationRef);
+  const integrationRef = await resolveIntegrationRef(run, path, options.integrationRef);
   let integrated: boolean | null = null;
   if (integrationRef !== null && head !== null) {
-    const ancestor = execGitStatus(path, ["merge-base", "--is-ancestor", "HEAD", integrationRef]);
-    integrated = ancestor;
+    const ancestor = await run(path, ["merge-base", "--is-ancestor", "HEAD", integrationRef]);
+    integrated =
+      ancestor === null
+        ? null
+        : ancestor.exitCode === 0
+          ? true
+          : ancestor.exitCode === 1
+            ? false
+            : null;
   }
   const kind: DirectoryKind =
     options.kind ??
@@ -281,21 +336,8 @@ export const inspectCheckout = (
     pushed,
     integrationRef,
     integrated,
-    lastActivityMs: lastActivity(path, structure),
+    lastActivityMs: await lastActivity(run, path, structure),
   };
-};
-
-const execGitStatus = (cwd: string, args: ReadonlyArray<string>): boolean | null => {
-  try {
-    NodeChildProcess.execFileSync("git", ["--no-optional-locks", "-C", cwd, ...args], {
-      stdio: "ignore",
-      timeout: 15_000,
-    });
-    return true;
-  } catch (error) {
-    const status = (error as { status?: number }).status;
-    return status === 1 ? false : null;
-  }
 };
 
 /** Non-Git directories are classified by what they hold, not by what they are called. */
@@ -325,46 +367,38 @@ export interface RepositoryAudit {
 }
 
 /** The canonical repository plus every worktree Git says belongs to it. */
-export const auditRepository = (
+export const auditRepository = async (
   repositoryPath: string,
-  options: {
-    readonly integrationRef?: string | undefined;
-    readonly withSize?: boolean | undefined;
-  } = {},
-): RepositoryAudit => {
+  options: AuditOptions = {},
+): Promise<RepositoryAudit> => {
+  const run = options.run ?? processGitRunner;
   const root = NodePath.resolve(repositoryPath);
-  const repository = inspectCheckout(root, {
+  const repository = await inspectCheckout(root, {
     ...options,
     kind: "canonical-repository",
     canonicalRepository: root,
   });
-  const listing = git(root, ["worktree", "list", "--porcelain"]);
+  const listing = await git(run, root, ["worktree", "list", "--porcelain"]);
   const entries = listing === null ? [] : parseWorktreePorcelain(listing);
-  const worktrees = entries
-    .filter((entry) => !entry.bare && real(entry.path) !== real(root))
-    .map((entry) => {
-      const facts = NodeFS.existsSync(entry.path)
-        ? inspectCheckout(entry.path, {
-            ...options,
-            kind: "linked-worktree",
-            canonicalRepository: root,
-          })
-        : {
-            ...inspectCheckout(entry.path, {
-              ...options,
-              kind: "linked-worktree",
-              canonicalRepository: root,
-              withSize: false,
-            }),
-          };
-      return {
-        ...facts,
-        branch: facts.branch ?? entry.branch,
-        head: facts.head ?? entry.head,
-        locked: entry.locked,
-        prunable: entry.prunable,
-      };
-    });
+  const worktrees = await Promise.all(
+    entries
+      .filter((entry) => !entry.bare && real(entry.path) !== real(root))
+      .map(async (entry) => {
+        const facts = await inspectCheckout(entry.path, {
+          ...options,
+          kind: "linked-worktree",
+          canonicalRepository: root,
+          ...(NodeFS.existsSync(entry.path) ? {} : { withSize: false }),
+        });
+        return {
+          ...facts,
+          branch: facts.branch ?? entry.branch,
+          head: facts.head ?? entry.head,
+          locked: entry.locked,
+          prunable: entry.prunable,
+        };
+      }),
+  );
   return { repository, worktrees };
 };
 
@@ -381,24 +415,30 @@ export interface DirectoryAudit {
  * Audits every immediate child of `scanRoot`. A child that is a clone of an already audited
  * repository (same root commit and remote) is reported as an independent clone, not as a worktree.
  */
-export const auditDirectory = (
+export const auditDirectory = async (
   scanRoot: string,
   options: {
     readonly withSize?: boolean | undefined;
     readonly integrationRefs?: Readonly<Record<string, string>> | undefined;
+    readonly run?: GitRunner | undefined;
   } = {},
-): DirectoryAudit => {
+): Promise<DirectoryAudit> => {
+  const run = options.run ?? processGitRunner;
   const root = NodePath.resolve(scanRoot);
   const children = NodeFS.readdirSync(root, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
     .map((entry) => NodePath.join(root, entry.name));
   const repoDirs = children.filter((dir) => gitStructure(dir)?.type === "repository");
-  const repositories = repoDirs.map((dir) =>
-    auditRepository(dir, {
-      withSize: options.withSize,
-      integrationRef: options.integrationRefs?.[dir],
-    }),
-  );
+  const repositories: Array<RepositoryAudit> = [];
+  for (const dir of repoDirs) {
+    repositories.push(
+      await auditRepository(dir, {
+        withSize: options.withSize,
+        integrationRef: options.integrationRefs?.[dir],
+        run,
+      }),
+    );
+  }
   const claimed = new Set<string>();
   for (const audit of repositories) {
     claimed.add(real(audit.repository.path));
@@ -410,17 +450,20 @@ export const auditDirectory = (
     if (claimed.has(real(dir))) continue;
     const structure = gitStructure(dir);
     if (structure?.type === "linked-worktree") {
-      unlisted.push(inspectCheckout(dir, { kind: "linked-worktree", withSize: options.withSize }));
+      unlisted.push(
+        await inspectCheckout(dir, { kind: "linked-worktree", withSize: options.withSize, run }),
+      );
       continue;
     }
     if (structure?.type === "repository") continue;
-    others.push(inspectCheckout(dir, { withSize: options.withSize }));
+    others.push(await inspectCheckout(dir, { withSize: options.withSize, run }));
   }
   // Repositories sharing a root commit are one project. The one carrying the linked worktrees is
   // canonical; the rest are independent clones of it, so they are never mistaken for worktrees.
   const groups = new Map<string, Array<RepositoryAudit>>();
   for (const audit of repositories) {
-    const key = rootCommits(audit.repository.path) ?? `unique:${audit.repository.path}`;
+    const key =
+      (await rootCommits(run, audit.repository.path)) ?? `unique:${audit.repository.path}`;
     groups.set(key, [...(groups.get(key) ?? []), audit]);
   }
   const finalRepositories = [...groups.values()].flatMap((group) => {

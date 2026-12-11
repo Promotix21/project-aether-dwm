@@ -8,6 +8,7 @@ import {
   LayersIcon,
   NetworkIcon,
   FolderCheckIcon,
+  GitBranchIcon,
   RouteIcon,
   ShieldCheckIcon,
   BookOpenIcon,
@@ -28,6 +29,7 @@ import { AetherGraphPanel } from "./AetherGraphPanel";
 import { AetherHistoryPanel } from "./AetherHistoryPanel";
 import { AetherSecurityPanel } from "./AetherSecurityPanel";
 import { AetherWorkspaceIntegrityPanel } from "./AetherWorkspaceIntegrityPanel";
+import { AetherWorktreesPanel } from "./AetherWorktreesPanel";
 import { AetherSkillsPanel } from "./AetherSkillsPanel";
 import { useAetherAction, useAetherQuery } from "./useAether";
 
@@ -40,6 +42,7 @@ export const AETHER_SECTIONS = [
   "security",
   "fallback",
   "workspace",
+  "worktrees",
 ] as const;
 export type AetherSection = (typeof AETHER_SECTIONS)[number];
 
@@ -122,6 +125,7 @@ export function AetherWorkspacePage(props: {
     },
     { id: "fallback", label: gt("Provider fallback"), icon: <RouteIcon /> },
     { id: "workspace", label: gt("Workspace directory"), icon: <FolderCheckIcon /> },
+    { id: "worktrees", label: gt("Worktrees"), icon: <GitBranchIcon /> },
   ];
 
   if (!selected || !target) {
@@ -225,6 +229,7 @@ export function AetherWorkspacePage(props: {
             {section === "security" ? <AetherSecurityPanel {...panelProps} /> : null}
             {section === "fallback" ? <AetherFallbackPanel {...panelProps} /> : null}
             {section === "workspace" ? <AetherWorkspaceIntegrityPanel {...panelProps} /> : null}
+            {section === "worktrees" ? <AetherWorktreesPanel {...panelProps} /> : null}
           </main>
         </div>
       </div>

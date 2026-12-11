@@ -7,12 +7,12 @@
  */
 import * as NodePath from "node:path";
 
-import { auditDirectory } from "../apps/server/src/workspace/WorktreeAudit.ts";
+import { auditDirectory } from "../src/workspace/WorktreeAudit.ts";
 import {
   cleanupReport,
   planMigration,
   runningProcessCwds,
-} from "../apps/server/src/workspace/WorktreeLifecycle.ts";
+} from "../src/workspace/WorktreeLifecycle.ts";
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(name);
@@ -29,8 +29,8 @@ if (scanRoot === undefined) {
 const managed =
   values("--managed")[0] ?? NodePath.join(process.env.HOME ?? "", ".aether-workspace", "worktrees");
 const alreadyManaged = values("--already-managed");
-const audit = auditDirectory(scanRoot, { withSize: flag("--sizes") });
-const processCwds = runningProcessCwds();
+const audit = await auditDirectory(scanRoot, { withSize: flag("--sizes") });
+const processCwds = await runningProcessCwds();
 const mb = (bytes: number | null) =>
   bytes === null ? "n/a" : `${(bytes / 1024 / 1024).toFixed(0)} MB`;
 

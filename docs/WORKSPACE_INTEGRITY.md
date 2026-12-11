@@ -33,3 +33,20 @@ migration plan. Nothing in them removes or moves a directory.
 
 Cleanup treats every unknown as blocking. Pushed, merged and deployed are separate: only "merged into a known
 integration ref" counts, and the integration ref is never assumed to be `main`.
+
+## Worktrees view (read-only)
+
+`aether.worktree.inspect` lists a project's primary checkout and every linked worktree from
+`git worktree list --porcelain`, with branch, directory, uncommitted and untracked counts, remote
+status, merge status against the declared or `origin/HEAD` integration ref, open sessions, whether
+the directory sits in managed storage, and a cleanup dry run that explains every blocker. Git runs
+through the server's asynchronous `VcsProcess` layer. Nothing here removes, moves or merges a
+worktree; there is deliberately no removal action.
+
+New agent worktrees (a thread started in worktree mode) are created by `GitVcsDriver.createWorktree`
+under the configured worktrees directory (`<home>/worktrees/<repo>/<branch>-<hash>` by default).
+Aether does not create one per task.
+
+Provider-side containment (the Claude permission system and the Codex sandbox) applies only in
+supervised modes; in full-access mode Aether detects an external write at the next turn rather than
+preventing it. ACP providers have no sandbox.

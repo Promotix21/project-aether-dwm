@@ -97,6 +97,10 @@ export const aether = {
     label: "environment-data:aether:workspace:inspect",
     tag: WS_METHODS.aetherWorkspaceInspect,
   }),
+  worktreeInspect: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:aether:worktree:inspect",
+    tag: WS_METHODS.aetherWorktreeInspect,
+  }),
   workspaceRemap: createEnvironmentRpcCommand(connectionAtomRuntime, {
     label: "environment-data:aether:workspace:remap",
     tag: WS_METHODS.aetherWorkspaceRemap,

@@ -555,6 +555,72 @@ export const AetherWorkspaceInspectResult = Schema.Struct({
 });
 export type AetherWorkspaceInspectResult = typeof AetherWorkspaceInspectResult.Type;
 
+export const AetherWorktreeLifecycle = Schema.Literals([
+  "active",
+  "awaiting-review",
+  "ready-for-integration",
+  "integrated",
+  "abandoned",
+  "archived",
+]);
+export type AetherWorktreeLifecycle = typeof AetherWorktreeLifecycle.Type;
+
+export const AetherWorktreeEntry = Schema.Struct({
+  path: Schema.String,
+  /** The primary checkout is listed first and is never a cleanup candidate. */
+  isPrimary: Schema.Boolean,
+  /** True when the directory is inside Aether's managed worktree storage. */
+  managed: Schema.Boolean,
+  branch: Schema.NullOr(Schema.String),
+  head: Schema.NullOr(Schema.String),
+  lifecycle: AetherWorktreeLifecycle,
+  locked: Schema.Boolean,
+  /** Git lists it, but its directory is gone. */
+  missing: Schema.Boolean,
+  trackedChanges: Schema.Number,
+  untracked: Schema.Number,
+  significantIgnored: Schema.Number,
+  unpushedCommits: Schema.NullOr(Schema.Number),
+  pushed: Schema.NullOr(Schema.Boolean),
+  integrationRef: Schema.NullOr(Schema.String),
+  integrated: Schema.NullOr(Schema.Boolean),
+  lastActivityMs: Schema.NullOr(Schema.Number),
+  sizeBytes: Schema.NullOr(Schema.Number),
+  activeSessions: Schema.Number,
+  /** Dry run only. Nothing is removed by Aether from this report. */
+  cleanup: Schema.Struct({
+    eligible: Schema.Boolean,
+    blockers: Schema.Array(Schema.String),
+    notes: Schema.Array(Schema.String),
+  }),
+});
+export type AetherWorktreeEntry = typeof AetherWorktreeEntry.Type;
+
+export const AetherWorktreeInspectInput = Schema.Struct({ projectId: ProjectId });
+export type AetherWorktreeInspectInput = typeof AetherWorktreeInspectInput.Type;
+
+export const AetherWorktreeInspectResult = Schema.Struct({
+  projectId: ProjectId,
+  /** The registered project directory the inspection started from. */
+  projectRoot: Schema.String,
+  /** The primary repository the worktrees belong to, or null when the project is not a Git repository. */
+  repository: Schema.NullOr(Schema.String),
+  managedDirectory: Schema.String,
+  /** Whether the repository has any remote; with none, every commit exists only on this machine. */
+  hasRemote: Schema.Boolean,
+  worktrees: Schema.Array(AetherWorktreeEntry),
+  /** Several live sessions share one checkout: an isolated worktree would avoid conflicting edits. */
+  sharedCheckoutWarning: Schema.NullOr(Schema.String),
+  summary: Schema.Struct({
+    total: Schema.Number,
+    outsideManagedStorage: Schema.Number,
+    cleanupEligible: Schema.Number,
+    cleanupBlocked: Schema.Number,
+    reclaimableBytes: Schema.Number,
+  }),
+});
+export type AetherWorktreeInspectResult = typeof AetherWorktreeInspectResult.Type;
+
 export const AetherWorkspaceRemapInput = Schema.Struct({
   projectId: ProjectId,
   newRoot: Schema.String,

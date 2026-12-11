@@ -399,17 +399,13 @@ export class WorktreeRegistry {
 }
 
 /** Working directories of live processes on Linux; empty elsewhere, where the caller must say so. */
-export const runningProcessCwds = (): ReadonlyArray<string> => {
+export const runningProcessCwds = async (): Promise<ReadonlyArray<string>> => {
   try {
-    return NodeFS.readdirSync("/proc")
-      .filter((name) => /^\d+$/.test(name))
-      .flatMap((pid) => {
-        try {
-          return [NodeFS.readlinkSync(`/proc/${pid}/cwd`)];
-        } catch {
-          return [];
-        }
-      });
+    const pids = (await NodeFS.promises.readdir("/proc")).filter((name) => /^\d+$/.test(name));
+    const cwds = await Promise.all(
+      pids.map((pid) => NodeFS.promises.readlink(`/proc/${pid}/cwd`).catch(() => null)),
+    );
+    return cwds.filter((cwd): cwd is string => cwd !== null);
   } catch {
     return [];
   }
