@@ -208,6 +208,9 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.aetherSecurityOverview]: AuthOrchestrationReadScope,
   [WS_METHODS.aetherFallbackGet]: AuthOrchestrationReadScope,
   [WS_METHODS.aetherBrowseStatus]: AuthOrchestrationReadScope,
+  [WS_METHODS.aetherWorkspaceInspect]: AuthOrchestrationReadScope,
+  // Remapping repoints every agent, terminal and Git action, a settings-level decision.
+  [WS_METHODS.aetherWorkspaceRemap]: AuthSettingsWriteScope,
   [WS_METHODS.aetherBrowseReconnect]: AuthOrchestrationOperateScope,
   [WS_METHODS.aetherBrainOnboard]: AuthOrchestrationOperateScope,
   [WS_METHODS.aetherBrainUpsert]: AuthOrchestrationOperateScope,

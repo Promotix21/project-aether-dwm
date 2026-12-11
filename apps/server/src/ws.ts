@@ -273,6 +273,7 @@ import * as IssueService from "./issue/IssueService.ts";
 import * as ThreadIssueService from "./orchestration-v2/ThreadIssueService.ts";
 import * as IssueTrackerConnections from "./issue/IssueTrackerConnections.ts";
 import * as AetherService from "./aether/AetherService.ts";
+import { makeWorkspaceIntegrity } from "./workspace/WorkspaceIntegrityService.ts";
 import * as PullRequestReviewGuideService from "./pullRequest/PullRequestReviewGuideService.ts";
 import { listLinkedPullRequestThreads } from "./pullRequest/linkedThreads.ts";
 import { pullRequestSyncKey } from "./pullRequest/pullRequestSyncKey.ts";
@@ -1524,6 +1525,11 @@ export const layerWsRpc = (
       const threadIssues = yield* ThreadIssueService.ThreadIssueService;
       const issueTrackers = yield* IssueTrackerConnections.IssueTrackerConnections;
       const aether = yield* AetherService.AetherService;
+      const workspaceIntegrity = makeWorkspaceIntegrity({
+        projects: projectService,
+        sql,
+        appDataDir: (yield* ServerConfig.ServerConfig).baseDir,
+      });
       const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
       const pullRequestSync = yield* PullRequestSyncReactor.PullRequestSyncReactor;
       const deviceService = yield* DeviceService.DeviceService;
@@ -2998,6 +3004,8 @@ export const layerWsRpc = (
         [WS_METHODS.aetherFallbackGet]: (input) => aether.getFallback(input.projectId),
         [WS_METHODS.aetherFallbackSet]: (input) => aether.setFallback(input),
         [WS_METHODS.aetherBrowseStatus]: () => aether.browseStatus(),
+        [WS_METHODS.aetherWorkspaceInspect]: (input) => workspaceIntegrity.inspect(input),
+        [WS_METHODS.aetherWorkspaceRemap]: (input) => workspaceIntegrity.remap(input),
         [WS_METHODS.aetherBrowseReconnect]: () => aether.browseReconnect(),
         [WS_METHODS.pullRequestsReviewGuide]: (input) =>
           withPullRequestViewer(input, reviewGuides.get(input)),

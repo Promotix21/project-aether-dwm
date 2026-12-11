@@ -39,6 +39,12 @@ import * as EffectAcpErrors from "effect-acp/errors";
 
 import * as ServerConfig from "../config.ts";
 import {
+  externalTreeNotice,
+  findExternalSourceTrees,
+  inspectWorkspace,
+  workspaceDirective,
+} from "../workspace/WorkspaceIntegrity.ts";
+import {
   CLAUDE_PROVIDER,
   CLAUDE_QUERY_ENDED_BEFORE_TURN_DETAIL,
 } from "./Adapters/ClaudeAdapterV2.ts";
@@ -422,6 +428,9 @@ export const layer: Layer.Layer<
     const path = yield* Path.Path;
     const projects = yield* ProjectService.ProjectService;
     const aether = yield* Effect.serviceOption(AetherService.AetherService);
+    const appDataDir = Option.getOrUndefined(
+      yield* Effect.serviceOption(ServerConfig.ServerConfig),
+    )?.baseDir;
     const setupScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
     const providerAuth = yield* ProviderAuthService.ProviderAuthService;
     const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
@@ -1473,10 +1482,150 @@ export const layer: Layer.Layer<
             })
           : "";
       // The packet still travels when Project Brain context is unavailable.
-      const aetherContext =
+      const brainContext =
         aetherTurnContext === "" && continuationPacket !== undefined
           ? continuationPacket.packet.text
           : aetherTurnContext;
+      // Workspace integrity does not depend on Project Brain: the registered root is checked and
+      // announced for every fresh native session, and a competing source tree written by the
+      // previous run is surfaced before this one starts.
+      const workspaceIntegrity =
+        resolvedRuntimePolicy.cwd == null
+          ? Effect.succeed("")
+          : Effect.gen(function* () {
+              const workspaceCwd: string = resolvedRuntimePolicy.cwd;
+              const workspaceRootOfRecord = workspaceCwd;
+              const approvedRoots = [
+                ...(projection.thread.worktreePath === null
+                  ? []
+                  : [projection.thread.worktreePath]),
+                ...(resolvedRuntimePolicy.workspace?.folders.map((folder) => folder.path) ?? []),
+              ];
+              const inspection = inspectWorkspace({
+                root: workspaceRootOfRecord,
+                appDataDir,
+                sessionCwd: workspaceRootOfRecord,
+                approvedRoots,
+              });
+              const previousRunForWorkspace = projection.runs.findLast(
+                (candidate) => candidate.ordinal < run.ordinal && candidate.startedAt !== null,
+              );
+              const previousRunItems =
+                previousRunForWorkspace === undefined
+                  ? []
+                  : (yield* projectionStore
+                      .getThreadRecords(projection.thread.id, ["turnItems"], {
+                        turnItemRunIds: [previousRunForWorkspace.id],
+                      })
+                      .pipe(Effect.orElseSucceed(() => ({ turnItems: [] })))).turnItems;
+              const externalTrees = findExternalSourceTrees(
+                previousRunItems.map((item) => ({
+                  id: item.id,
+                  type: item.type,
+                  ...(item.type === "file_change"
+                    ? { fileName: item.fileName, changes: item.changes }
+                    : {}),
+                  ...(item.type === "command_execution" ? { input: item.input } : {}),
+                })),
+                { root: workspaceRootOfRecord, approvedRoots, appDataDir },
+              );
+              const blockingIssues = inspection.issues.filter(
+                (issue) =>
+                  issue.code !== "placeholder-only" &&
+                  issue.code !== "no-git" &&
+                  issue.code !== "inside-app-data",
+              );
+              const placeholderAfterWork = inspection.placeholderOnly && run.ordinal > 1;
+              const integrityNotice =
+                externalTrees.length > 0
+                  ? externalTreeNotice(externalTrees, inspection.root)
+                  : blockingIssues.length > 0 || placeholderAfterWork
+                    ? [
+                        "Workspace directory mismatch detected.",
+                        ...blockingIssues.map((issue) => issue.message),
+                        ...(placeholderAfterWork
+                          ? [
+                              "The selected project contains only placeholder files, but earlier turns in this thread did work. A different development directory may have been used. Use Workspace → Repair mapping to review and confirm the right one; nothing is changed automatically.",
+                            ]
+                          : []),
+                      ].join("\n")
+                    : null;
+              if (integrityNotice !== null) {
+                yield* Effect.logWarning("workspace-integrity", {
+                  threadId: projection.thread.id,
+                  root: inspection.root,
+                  issues: inspection.issues.map((issue) => issue.code),
+                  externalTrees: externalTrees.map((tree) => tree.treeRoot),
+                });
+                const integrityAt = yield* DateTime.now;
+                const integrityId = idAllocator.derive.runSignalTurnItem({
+                  runId,
+                  signal: "workspace-integrity",
+                });
+                const integrityItem: OrchestrationV2TurnItem = {
+                  id: integrityId,
+                  threadId: projection.thread.id,
+                  runId,
+                  nodeId: rootNode.id,
+                  providerThreadId: providerThread.id,
+                  providerTurnId: null,
+                  nativeItemRef: null,
+                  parentItemId: null,
+                  ordinal: yield* turnItemPositions.allocate({
+                    threadId: projection.thread.id,
+                    turnItemId: integrityId,
+                    runId,
+                    runOrdinal: run.ordinal,
+                    placement: "run_start",
+                  }),
+                  status: "completed",
+                  title: "Workspace directory mismatch",
+                  startedAt: integrityAt,
+                  completedAt: integrityAt,
+                  updatedAt: integrityAt,
+                  type: "system_notice",
+                  message: integrityNotice,
+                };
+                yield* eventSink
+                  .writeIfRunCurrent({
+                    threadId: run.threadId,
+                    runId,
+                    activeAttemptId: attempt.id,
+                    expectedStatus: "starting",
+                    events: [
+                      {
+                        id: yield* idAllocator.allocate.event({ threadId: projection.thread.id }),
+                        type: "turn-item.updated" as const,
+                        threadId: projection.thread.id,
+                        runId: run.id,
+                        providerInstanceId: run.providerInstanceId,
+                        occurredAt: integrityAt,
+                        payload: integrityItem,
+                      },
+                    ],
+                  })
+                  .pipe(
+                    Effect.catchCause((cause) =>
+                      Effect.logWarning("Could not record the workspace integrity notice", {
+                        cause,
+                      }),
+                    ),
+                  );
+              }
+              const workspaceContext =
+                providerThread.nativeThreadRef === null || handoffs.length > 0
+                  ? workspaceDirective({ inspection, worktreePath: projection.thread.worktreePath })
+                  : "";
+              return workspaceContext;
+            }).pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("Workspace integrity check failed", { cause }).pipe(
+                  Effect.as(""),
+                ),
+              ),
+            );
+      const workspaceContext = yield* workspaceIntegrity;
+      const aetherContext = [brainContext, workspaceContext].filter(Boolean).join("\n\n");
       if (continuationPacket !== undefined) {
         const noticeAt = yield* DateTime.now;
         const noticeId = idAllocator.derive.runSignalTurnItem({

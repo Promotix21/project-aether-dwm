@@ -93,6 +93,14 @@ export const aether = {
     label: "environment-data:aether:browse:status",
     tag: WS_METHODS.aetherBrowseStatus,
   }),
+  workspaceInspect: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:aether:workspace:inspect",
+    tag: WS_METHODS.aetherWorkspaceInspect,
+  }),
+  workspaceRemap: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:aether:workspace:remap",
+    tag: WS_METHODS.aetherWorkspaceRemap,
+  }),
   browseReconnect: createEnvironmentRpcCommand(connectionAtomRuntime, {
     label: "environment-data:aether:browse:reconnect",
     tag: WS_METHODS.aetherBrowseReconnect,

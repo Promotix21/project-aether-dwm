@@ -520,6 +520,61 @@ export const AetherBrowseStatus = Schema.Struct({
 });
 export type AetherBrowseStatus = typeof AetherBrowseStatus.Type;
 
+export const AetherWorkspaceInspection = Schema.Struct({
+  root: Schema.String,
+  exists: Schema.Boolean,
+  gitRoot: Schema.NullOr(Schema.String),
+  branch: Schema.NullOr(Schema.String),
+  remote: Schema.NullOr(Schema.String),
+  sourceFileCount: Schema.Number,
+  entries: Schema.Array(Schema.String),
+  placeholderOnly: Schema.Boolean,
+  insideAppData: Schema.Boolean,
+  issues: Schema.Array(Schema.Struct({ code: Schema.String, message: Schema.String })),
+});
+export type AetherWorkspaceInspection = typeof AetherWorkspaceInspection.Type;
+
+export const AetherWorkspaceInspectInput = Schema.Struct({ projectId: ProjectId });
+export type AetherWorkspaceInspectInput = typeof AetherWorkspaceInspectInput.Type;
+
+export const AetherWorkspaceInspectResult = Schema.Struct({
+  projectId: ProjectId,
+  title: Schema.String,
+  /** The one canonical source directory every agent, terminal and Git action uses. */
+  registered: AetherWorkspaceInspection,
+  /** Working directories of this project's provider sessions, newest first. */
+  sessionCwds: Schema.Array(Schema.String),
+  /** Other directories this project's agents wrote source into, found in transcripts. */
+  candidates: Schema.Array(
+    Schema.Struct({
+      path: Schema.String,
+      fileChanges: Schema.Number,
+      inspection: AetherWorkspaceInspection,
+    }),
+  ),
+});
+export type AetherWorkspaceInspectResult = typeof AetherWorkspaceInspectResult.Type;
+
+export const AetherWorkspaceRemapInput = Schema.Struct({
+  projectId: ProjectId,
+  newRoot: Schema.String,
+  /** The root the caller saw; a mismatch means the mapping changed meanwhile. */
+  expectedCurrentRoot: Schema.String,
+  /** False previews the change; true applies it. Files are never moved, copied or deleted. */
+  confirm: Schema.Boolean,
+});
+export type AetherWorkspaceRemapInput = typeof AetherWorkspaceRemapInput.Type;
+
+export const AetherWorkspaceRemapResult = Schema.Struct({
+  applied: Schema.Boolean,
+  previousRoot: Schema.String,
+  proposed: AetherWorkspaceInspection,
+  /** Reasons the mapping cannot be applied, or things worth reading before confirming. */
+  blockers: Schema.Array(Schema.String),
+  warnings: Schema.Array(Schema.String),
+});
+export type AetherWorkspaceRemapResult = typeof AetherWorkspaceRemapResult.Type;
+
 export class AetherError extends Schema.TaggedError<AetherError>()("AetherError", {
   reason: Schema.String,
 }) {

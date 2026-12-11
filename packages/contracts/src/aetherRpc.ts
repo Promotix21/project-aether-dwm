@@ -34,6 +34,10 @@ import {
   AetherSkillReadInput,
   AetherSkillReadResult,
   AetherSkillUpdateInput,
+  AetherWorkspaceInspectInput,
+  AetherWorkspaceInspectResult,
+  AetherWorkspaceRemapInput,
+  AetherWorkspaceRemapResult,
 } from "./aether.ts";
 import { EnvironmentAuthorizationError } from "./auth.ts";
 
@@ -60,6 +64,8 @@ export const AETHER_WS_METHODS = {
   aetherFallbackGet: "aether.fallback.get",
   aetherFallbackSet: "aether.fallback.set",
   aetherBrowseStatus: "aether.browse.status",
+  aetherWorkspaceInspect: "aether.workspace.inspect",
+  aetherWorkspaceRemap: "aether.workspace.remap",
   aetherBrowseReconnect: "aether.browse.reconnect",
 } as const;
 
@@ -144,6 +150,16 @@ export const AETHER_RPCS = [
     error,
   }),
   Rpc.make(M.aetherFallbackSet, { payload: AetherProjectFallback, success: Schema.Void, error }),
+  Rpc.make(M.aetherWorkspaceInspect, {
+    payload: AetherWorkspaceInspectInput,
+    success: AetherWorkspaceInspectResult,
+    error,
+  }),
+  Rpc.make(M.aetherWorkspaceRemap, {
+    payload: AetherWorkspaceRemapInput,
+    success: AetherWorkspaceRemapResult,
+    error,
+  }),
   Rpc.make(M.aetherBrowseStatus, {
     payload: Schema.Struct({}),
     success: AetherBrowseStatus,
