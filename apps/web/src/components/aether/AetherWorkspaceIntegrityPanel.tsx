@@ -49,7 +49,7 @@ export function AetherWorkspaceIntegrityPanel(props: AetherPanelProps) {
     result: AetherWorkspaceRemapResult;
   } | null>(null);
   const [manual, setManual] = useState("");
-  const data = query.data;
+  const data = query.loading ? null : query.data;
 
   const review = async (path: string) => {
     if (!data) return;

@@ -163,3 +163,31 @@ describe("workspaceDirective", () => {
     expect(text).toContain("build here");
   });
 });
+
+describe("aliased spellings of one directory", () => {
+  it("does not report a mismatch when the session uses another spelling of the same directory", () => {
+    const real = NodePath.join(home, "data", "projects", "site");
+    gitInit(real);
+    write(NodePath.join(real, "index.html"));
+    const alias = NodePath.join(home, "projects-alias");
+    NodeFS.symlinkSync(NodePath.join(home, "data", "projects"), alias);
+    const root = NodePath.join(alias, "site");
+    const result = inspectWorkspace({ root, sessionCwd: real });
+    expect(result.issues.map((issue) => issue.code)).not.toContain("session-cwd-mismatch");
+    const context = { root, approvedRoots: [], homeDir: home, tmpDirs: [] };
+    expect(classifyPath(NodePath.join(real, "src", "a.ts"), context)).toBe("inside");
+  });
+
+  it("still flags a genuinely different directory", () => {
+    const root = NodePath.join(home, "a");
+    const other = NodePath.join(home, "b");
+    gitInit(root);
+    write(NodePath.join(root, "index.html"));
+    NodeFS.mkdirSync(other);
+    const result = inspectWorkspace({ root, sessionCwd: other });
+    expect(result.issues.map((issue) => issue.code)).toContain("session-cwd-mismatch");
+    expect(classifyPath(NodePath.join(other, "x.ts"), { root, homeDir: home, tmpDirs: [] })).toBe(
+      "external",
+    );
+  });
+});

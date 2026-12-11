@@ -169,7 +169,7 @@ export function AetherWorktreesPanel(props: AetherPanelProps) {
     { projectId: props.projectId },
     `worktrees:${props.projectId}`,
   );
-  const data = query.data;
+  const data = query.loading ? null : query.data;
   return (
     <div className="flex max-w-4xl flex-col gap-5 p-5">
       <section className="flex flex-col gap-3">

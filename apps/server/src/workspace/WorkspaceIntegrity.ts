@@ -83,6 +83,34 @@ const isInside = (parent: string, child: string): boolean => {
   return relative === "" || (!relative.startsWith("..") && !NodePath.isAbsolute(relative));
 };
 
+const identity = (target: string): string | null => {
+  try {
+    const stat = NodeFS.statSync(target);
+    return `${stat.dev}:${stat.ino}`;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Like `isInside`, but a bind mount or other alias of the same directory counts as the same place:
+ * `/data/projects/x` and `/home/u/projects/x` are one directory with two spellings. Textual
+ * containment is tried first; only a miss walks the child's existing ancestors comparing device
+ * and inode with the parent.
+ */
+const isInsideOrAlias = (parent: string, child: string): boolean => {
+  if (isInside(parent, child)) return true;
+  const wanted = identity(parent);
+  if (wanted === null) return false;
+  let current = NodePath.resolve(child);
+  for (;;) {
+    if (identity(current) === wanted) return true;
+    const next = NodePath.dirname(current);
+    if (next === current) return false;
+    current = next;
+  }
+};
+
 const realOrResolved = (target: string): string => {
   try {
     return NodeFS.realpathSync(target);
@@ -247,7 +275,7 @@ export const inspectWorkspace = (input: InspectWorkspaceInput): WorkspaceInspect
   if (cwd !== undefined && cwd !== null && cwd !== "") {
     const resolvedCwd = realOrResolved(cwd);
     const allowed = [root, ...(input.approvedRoots ?? [])].map(realOrResolved);
-    if (!allowed.some((candidate) => isInside(candidate, resolvedCwd))) {
+    if (!allowed.some((candidate) => isInsideOrAlias(candidate, resolvedCwd))) {
       issues.push({
         code: "session-cwd-mismatch",
         message: `The agent session is running in ${cwd}, which is neither the project directory nor an approved worktree.`,
@@ -329,9 +357,11 @@ const HOME_ALLOWED = [
  */
 export const classifyPath = (target: string, context: ClassifyContext): PathVerdictKind => {
   const resolved = NodePath.resolve(target);
-  if (isInside(NodePath.resolve(context.root), resolved)) return "inside";
+  if (isInsideOrAlias(NodePath.resolve(context.root), resolved)) return "inside";
   if (
-    (context.approvedRoots ?? []).some((approved) => isInside(NodePath.resolve(approved), resolved))
+    (context.approvedRoots ?? []).some((approved) =>
+      isInsideOrAlias(NodePath.resolve(approved), resolved),
+    )
   )
     return "approved";
   const home = NodePath.resolve(context.homeDir ?? NodeOS.homedir());
